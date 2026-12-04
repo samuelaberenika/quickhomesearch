@@ -1,0 +1,476 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { geocode, type Place } from "../lib/geocode";
+import {
+  KINDS,
+  searchArea,
+  type Kind,
+  type Property,
+} from "../lib/overpass";
+import { distanceKm, formatMiles } from "../lib/distance";
+import { PROVIDERS, type LinkQuery } from "../lib/links";
+import { matchProperty } from "../lib/match";
+import type { PricedProperty, PriceResult } from "../lib/prices";
+import MapPanel, { type MapPin } from "./MapPanel";
+
+type Row = Property & { distanceKm: number; pricing?: PricedProperty };
+
+const KIND_LABEL: Record<Kind, string> = {
+  hotel: "Hotel",
+  apartment: "Apartment",
+  hostel: "Hostel",
+  guest_house: "Guest house",
+  chalet: "Chalet",
+};
+
+const STORE_KEY = "qhs:last-search";
+
+function isoIn(days: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+type Saved = {
+  place: string;
+  checkIn: string;
+  checkOut: string;
+  adults: number;
+  radiusKm: number;
+};
+
+export default function SearchApp({
+  pricesEnabled,
+  passcodeSet,
+}: {
+  pricesEnabled: boolean;
+  passcodeSet: boolean;
+}) {
+  const [place, setPlace] = useState("");
+  const [checkIn, setCheckIn] = useState(isoIn(21));
+  const [checkOut, setCheckOut] = useState(isoIn(24));
+  const [adults, setAdults] = useState(2);
+  const [radiusKm, setRadiusKm] = useState(5);
+  const [kinds, setKinds] = useState<Kind[]>([...KINDS]);
+
+  const [centre, setCentre] = useState<Place | null>(null);
+  const [rows, setRows] = useState<Row[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [priceNote, setPriceNote] = useState<string | null>(null);
+  const [priceInfo, setPriceInfo] = useState<PriceResult | null>(null);
+
+  const [sort, setSort] = useState<"distance" | "name" | "price">("distance");
+  const [onlyWithWebsite, setOnlyWithWebsite] = useState(false);
+  const [activeId, setActiveId] = useState<string | null>(null);
+
+  const resultsRef = useRef<HTMLOListElement>(null);
+
+  useEffect(() => {
+    const raw = localStorage.getItem(STORE_KEY);
+    if (!raw) return;
+    try {
+      const saved = JSON.parse(raw) as Saved;
+      setPlace(saved.place ?? "");
+      setCheckIn(saved.checkIn ?? isoIn(21));
+      setCheckOut(saved.checkOut ?? isoIn(24));
+      setAdults(saved.adults ?? 2);
+      setRadiusKm(saved.radiusKm ?? 5);
+    } catch {
+      /* ignore a corrupt entry */
+    }
+  }, []);
+
+  const runSearch = useCallback(
+    async (event?: React.FormEvent) => {
+      event?.preventDefault();
+      if (!place.trim()) return;
+      setBusy(true);
+      setError(null);
+      setPriceNote(null);
+      setPriceInfo(null);
+      setActiveId(null);
+
+      try {
+        const found = await geocode(place);
+        setCentre(found);
+        const properties = await searchArea(found.lat, found.lon, radiusKm * 1000, kinds);
+
+        const ranked: Row[] = properties
+          .map((p) => ({ ...p, distanceKm: distanceKm(found, p) }))
+          .filter((p) => p.distanceKm <= radiusKm * 1.25)
+          .sort((a, b) => a.distanceKm - b.distanceKm);
+        setRows(ranked);
+
+        localStorage.setItem(
+          STORE_KEY,
+          JSON.stringify({ place, checkIn, checkOut, adults, radiusKm } satisfies Saved),
+        );
+
+        // Prices are optional: a failure here must not sink the results.
+        fetch("/api/prices", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ place: found.short, checkIn, checkOut, adults }),
+        })
+          .then((r) => r.json() as Promise<PriceResult>)
+          .then((prices) => {
+            setPriceInfo(prices);
+            if (prices.note) setPriceNote(prices.note);
+            if (!prices.properties?.length) return;
+            setRows((current) =>
+              (current ?? []).map((row) => {
+                const hit = matchProperty(row, prices.properties);
+                return hit ? { ...row, pricing: hit } : row;
+              }),
+            );
+          })
+          .catch(() => setPriceNote("Price lookup unavailable — site links still work."));
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Search failed.");
+        setRows(null);
+      } finally {
+        setBusy(false);
+      }
+    },
+    [place, radiusKm, kinds, checkIn, checkOut, adults],
+  );
+
+  const visible = useMemo(() => {
+    const list = (rows ?? []).filter((r) => !onlyWithWebsite || r.website);
+    const sorted = [...list];
+    if (sort === "distance") sorted.sort((a, b) => a.distanceKm - b.distanceKm);
+    if (sort === "name") sorted.sort((a, b) => a.name.localeCompare(b.name));
+    if (sort === "price")
+      sorted.sort(
+        (a, b) => (a.pricing?.bestTotal ?? Infinity) - (b.pricing?.bestTotal ?? Infinity),
+      );
+    return sorted;
+  }, [rows, sort, onlyWithWebsite]);
+
+  const pins: MapPin[] = useMemo(
+    () => visible.map((r) => ({ id: r.id, lat: r.lat, lon: r.lon, label: r.name })),
+    [visible],
+  );
+
+  const linkQuery: LinkQuery | null = place.trim()
+    ? { place: place.trim(), checkIn, checkOut, adults }
+    : null;
+
+  const bestValue = useMemo(() => {
+    const priced = (rows ?? []).filter((r) => r.pricing?.bestTotal);
+    if (!priced.length) return null;
+    return priced.reduce((a, b) => (a.pricing!.bestTotal! <= b.pricing!.bestTotal! ? a : b));
+  }, [rows]);
+
+  function focusRow(id: string) {
+    setActiveId(id);
+    requestAnimationFrame(() => {
+      const node = resultsRef.current?.querySelector<HTMLElement>(`[data-row="${id}"]`);
+      node?.scrollIntoView({ behavior: "smooth", block: "center" });
+    });
+  }
+
+  return (
+    <>
+      <header className="masthead">
+        <h1>Quick Home Search</h1>
+        <p>
+          Every hotel, apartment, hostel and cottage around a UK postcode or landmark — then
+          jump to the sites that sell them, dates already filled in.
+        </p>
+      </header>
+
+      {!passcodeSet && (
+        <p className="banner">
+          No passcode is set. Anyone with the URL can search — set <code>APP_PASSCODE</code> in
+          the deployment settings to lock it.
+        </p>
+      )}
+
+      <form className="search-panel" onSubmit={runSearch}>
+        <div className="search-grid">
+          <div className="field">
+            <label htmlFor="place">Where</label>
+            <input
+              id="place"
+              value={place}
+              onChange={(e) => setPlace(e.target.value)}
+              placeholder="Plymouth Hoe, PL1 2PA, Exeter…"
+              autoComplete="off"
+              required
+            />
+            <span className="field-hint">Town, postcode or landmark</span>
+          </div>
+          <div className="field">
+            <label htmlFor="checkin">Check in</label>
+            <input
+              id="checkin"
+              type="date"
+              value={checkIn}
+              min={isoIn(0)}
+              onChange={(e) => setCheckIn(e.target.value)}
+              required
+            />
+          </div>
+          <div className="field">
+            <label htmlFor="checkout">Check out</label>
+            <input
+              id="checkout"
+              type="date"
+              value={checkOut}
+              min={checkIn}
+              onChange={(e) => setCheckOut(e.target.value)}
+              required
+            />
+          </div>
+          <div className="field">
+            <label htmlFor="adults">Adults</label>
+            <select
+              id="adults"
+              value={adults}
+              onChange={(e) => setAdults(Number(e.target.value))}
+            >
+              {[1, 2, 3, 4, 5, 6, 8, 10].map((n) => (
+                <option key={n} value={n}>
+                  {n}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        <div className="controls">
+          <div className="chips" role="group" aria-label="Property types">
+            {KINDS.map((kind) => {
+              const on = kinds.includes(kind);
+              return (
+                <button
+                  key={kind}
+                  type="button"
+                  className="chip"
+                  aria-pressed={on}
+                  onClick={() =>
+                    setKinds((current) =>
+                      current.includes(kind)
+                        ? current.filter((k) => k !== kind)
+                        : [...current, kind],
+                    )
+                  }
+                >
+                  {KIND_LABEL[kind]}
+                </button>
+              );
+            })}
+          </div>
+
+          <label className="radius">
+            Within
+            <input
+              type="range"
+              min={1}
+              max={20}
+              step={1}
+              value={radiusKm}
+              onChange={(e) => setRadiusKm(Number(e.target.value))}
+              aria-label="Search radius in kilometres"
+            />
+            <strong>{radiusKm} km</strong>
+          </label>
+
+          <button className="btn" type="submit" disabled={busy}>
+            {busy ? "Searching…" : "Search"}
+          </button>
+        </div>
+      </form>
+
+      {error && (
+        <p className="banner" role="alert">
+          {error}
+        </p>
+      )}
+
+      {rows && (
+        <div className="layout">
+          <section aria-live="polite">
+            <div className="results-head">
+              <h2>
+                {rows.length} place{rows.length === 1 ? "" : "s"} near{" "}
+                {centre?.short ?? place}
+              </h2>
+              <span className="sub">
+                {radiusLabel(radiusKm)} radius · OpenStreetMap data
+              </span>
+            </div>
+
+            {linkQuery && (
+              <>
+                <div className="links" style={{ marginBottom: 6 }}>
+                  {PROVIDERS.map((p) => (
+                    <a
+                      key={p.id}
+                      className="link-pill"
+                      href={p.build(linkQuery)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      title={
+                        p.prefill === "dates"
+                          ? `Opens ${p.label} with your dates applied. Trustpilot ${p.trustpilot}/5.`
+                          : p.prefill === "place"
+                            ? `Opens ${p.label} searching this area — check the dates. Trustpilot ${p.trustpilot}/5.`
+                            : `Opens the ${p.label} search page — enter the place and dates. Trustpilot ${p.trustpilot}/5.`
+                      }
+                    >
+                      {p.label}
+                      <span className="tp">{p.trustpilot.toFixed(1)}★</span>
+                      {p.prefill === "dates" && (
+                        <span className="tp" title="Dates pre-filled">
+                          ✓ dates
+                        </span>
+                      )}
+                    </a>
+                  ))}
+                </div>
+                <p className="field-hint" style={{ marginBottom: 14 }}>
+                  ✓ dates = opens with your check-in and check-out already set. The others open
+                  on the right area; confirm the dates there.
+                </p>
+              </>
+            )}
+
+            {priceNote && <p className="banner">{priceNote}</p>}
+
+            {priceInfo && priceInfo.properties.length > 0 && (
+              <p className="results-head sub" style={{ marginTop: -4 }}>
+                Prices from {priceInfo.provider} · {priceInfo.properties.length} matched ·{" "}
+                {bestValue ? `cheapest total £${bestValue.pricing?.bestTotal}` : "no totals"}
+              </p>
+            )}
+
+            <div className="filters">
+              <label>
+                Sort{" "}
+                <select
+                  value={sort}
+                  onChange={(e) => setSort(e.target.value as typeof sort)}
+                >
+                  <option value="distance">Nearest first</option>
+                  <option value="name">Name A–Z</option>
+                  <option value="price" disabled={!pricesEnabled}>
+                    Cheapest first
+                  </option>
+                </select>
+              </label>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={onlyWithWebsite}
+                  onChange={(e) => setOnlyWithWebsite(e.target.checked)}
+                />{" "}
+                With a website listed
+              </label>
+            </div>
+
+            {visible.length === 0 ? (
+              <div className="empty">
+                <strong>Nothing found</strong>
+                Widen the radius, re-enable a property type, or try the nearest town.
+              </div>
+            ) : (
+              <ol className="cards" ref={resultsRef}>
+                {visible.map((row, index) => (
+                  <li
+                    key={row.id}
+                    data-row={row.id}
+                    className={`card${row.id === activeId ? " is-active" : ""}`}
+                    onMouseEnter={() => setActiveId(row.id)}
+                  >
+                    <div className="pin" aria-hidden="true">
+                      {index + 1}
+                    </div>
+                    <div>
+                      <h3>{row.name}</h3>
+                      <div className="meta">
+                        <span className="tag">{KIND_LABEL[row.kind]}</span>
+                        {row.stars ? (
+                          <span className="stars" title={`${row.stars} stars`}>
+                            {"★".repeat(Math.round(row.stars))}
+                          </span>
+                        ) : null}
+                        <span>{formatMiles(row.distanceKm)} from centre</span>
+                        {row.address && <span>· {row.address}</span>}
+                      </div>
+
+                      {row.pricing && (
+                        <div className="meta" style={{ marginBottom: 6 }}>
+                          <span className="price">
+                            £{row.pricing.bestTotal ?? row.pricing.offers[0]?.total ?? "—"}
+                          </span>
+                          <span>best total</span>
+                          {row.pricing.rating && <span>· {row.pricing.rating}/5 guest rating</span>}
+                        </div>
+                      )}
+
+                      <div className="links">
+                        {row.pricing?.offers.slice(0, 6).map((offer) => (
+                          <a
+                            key={`${offer.source}-${offer.link}`}
+                            className="link-pill"
+                            href={offer.link}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            {offer.source}
+                            {offer.total ? ` · £${offer.total}` : offer.perNight ? ` · £${offer.perNight}/night` : ""}
+                            {offer.freeCancellation ? " · free cancel" : ""}
+                          </a>
+                        ))}
+                        {row.website && (
+                          <a
+                            className="link-pill"
+                            href={row.website}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            Property website
+                          </a>
+                        )}
+                        {row.phone && (
+                          <a className="link-pill" href={`tel:${row.phone.replace(/\s/g, "")}`}>
+                            {row.phone}
+                          </a>
+                        )}
+                      </div>
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </section>
+
+          <aside className="map-shell">
+            <MapPanel
+              center={centre ?? { lat: 50.37, lon: -4.14 }}
+              pins={pins}
+              activeId={activeId}
+              onSelect={focusRow}
+            />
+          </aside>
+        </div>
+      )}
+
+      <footer className="footnote">
+        <span>
+          Property data © OpenStreetMap contributors (ODbL). Prices are indicative and come from
+          third-party search results — always confirm on the booking site.
+        </span>
+        <span>Links open the site&rsquo;s own search with your dates applied.</span>
+      </footer>
+    </>
+  );
+}
+
+function radiusLabel(km: number): string {
+  return `${km} km / ${Math.round(km * 0.621371)} mi`;
+}
