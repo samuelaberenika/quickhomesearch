@@ -64,6 +64,7 @@ export default function NearbyPanel({
       type="single"
       collapsible
       defaultValue="nearby"
+      role="region"
       className="nearby"
       aria-labelledby="nearby-heading"
     >

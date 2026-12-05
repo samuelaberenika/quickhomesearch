@@ -238,15 +238,23 @@ keyboard support and aria wiring); `globals.css` paints it.
 
 Two things make that work rather than fight:
 
-- **Tailwind utilities land in the `utilities` layer, and `globals.css` is unlayered —
-  and unlayered rules beat layered ones regardless of specificity.** So each component
-  keeps the class name this app already used (`className="card"`, `"btn"`, `"flag
-  flag-deposit"`) and the existing design carries straight over.
+- **`globals.css` is imported after `tailwind.css` and the two tie on specificity, so an
+  app class wins over a utility.** (Tailwind's utilities come out unlayered in this build —
+  there is no `@layer utilities` in the output — so it is plain source order, not layer
+  priority, which is why the height reset at the top of `globals.css` has to sit *above*
+  the component styles: below them it would override a deliberate fixed height.) Each
+  component keeps the class name this app already used (`className="card"`, `"btn"`,
+  `"flag flag-deposit"`) and the existing design carries straight over.
 - **A bridge in `app/tailwind.css` maps shadcn's own token names onto the generated
   palette** (`--color-primary: var(--accent-deep)`, `--color-ring: var(--focus)`), so a
   shadcn component is painted by `tools/palette.py` without carrying a colour of its own.
   Mind the collision: shadcn's `accent` is a hover *surface*, not this app's brand accent,
   which is mapped to `primary`.
+
+The one thing that does *not* carry over is height: shadcn pins its controls to `h-9`
+(36px), and a class that sets no height cannot beat a utility that does. Without the reset
+at the top of `globals.css`, every control in the app is silently 36px — including the
+photo button, whose click target then stops covering the photo.
 
 `app/tailwind.css` imports **theme and utilities only, never Preflight** — Preflight is a
 global reset that would quietly rewrite the design. The three things shadcn actually leans

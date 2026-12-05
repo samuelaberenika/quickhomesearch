@@ -94,6 +94,26 @@
   box-sizing: border-box;
 }
 
+/*
+ * shadcn sizes its controls to a fixed height (h-9 on Button, h-8 on Toggle, h-9 on Input
+ * and on the Select trigger). This app sizes them with padding instead, and an app class
+ * that sets no height cannot beat a utility that does — so without this, every control in
+ * the app is silently pinned to 36px: the search button loses its height, the chips
+ * stretch, and the photo button's click target stops covering the photo.
+ *
+ * It sits here, early, on purpose. Tailwind's utilities are unlayered in this build, so
+ * these tie with `h-9` on specificity and win only on being later in the cascade; keeping
+ * the reset above the component styles leaves room for a rule that does want a fixed
+ * height (the 44px .gallery-nav circles) to override it.
+ */
+[data-slot="button"],
+[data-slot="toggle"],
+[data-slot="toggle-group-item"],
+[data-slot="input"],
+[data-slot="select-trigger"] {
+  height: auto;
+}
+
 html,
 body {
   margin: 0;
@@ -2075,22 +2095,11 @@ kbd {
   color: var(--ink-soft);
 }
 
-/* Badges and toggles are shaped here; their colour still comes from .flag-* / .chip. */
-[data-slot="badge"] {
-  height: auto;
-  border-radius: 999px;
-  padding: 3px 9px;
-  font-size: 11.5px;
-  font-weight: 600;
-  line-height: 1.5;
-  white-space: nowrap;
-}
-
-[data-slot="toggle"],
-[data-slot="toggle-group-item"] {
-  height: auto;
-  font-weight: 600;
-}
+/*
+ * The app's own classes beat Tailwind's utilities because globals.css is imported after
+ * tailwind.css and the two tie on specificity — see the height reset at the top of this
+ * file for what that means in practice.
+ */
 
 [data-slot="tooltip-content"] {
   z-index: 90;
