@@ -19,6 +19,7 @@ import MapPanel, { type MapPin } from "./MapPanel";
 import RedwoodCard from "./RedwoodCard";
 import PhotoGallery from "./PhotoGallery";
 import { stayPricing, nearbyListings, type RedwoodListing } from "../lib/redwood";
+import { searchAreaNominatim } from "../lib/nominatim";
 import { CURRENCIES } from "../lib/money";
 import WhereInput from "./WhereInput";
 import { MapPinned } from "lucide-react";
@@ -162,21 +163,36 @@ export default function SearchApp({
               setStage(`Searching places — ${host} (${attempt} of ${total})…`),
           );
         } catch (clientError) {
-          // Overpass blocks whole networks; our server is on a different one.
-          setStage("Trying the server for OpenStreetMap…");
-          const res = await fetch("/api/places", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              lat: found.lat,
-              lon: found.lon,
-              radiusM: radiusKm * 1000,
-              types: kinds,
-            }),
-          });
-          const data = (await res.json()) as { properties?: Property[]; note?: string };
-          if (!data.properties?.length) throw clientError;
-          properties = data.properties;
+          // Overpass rate-limits and blocks whole networks; it is often down for the
+          // browser *and* for our server at once. Nominatim holds the same
+          // OpenStreetMap data and answers inside a bounded box.
+          setStage("Overpass is busy — asking OpenStreetMap's main search instead…");
+          let fallback: Property[] | null = null;
+          try {
+            fallback = await searchAreaNominatim(found.lat, found.lon, radiusKm * 1000, kinds);
+          } catch {
+            fallback = null;
+          }
+
+          if (fallback) {
+            properties = fallback;
+          } else {
+            // Last try, from a different network entirely.
+            setStage("Trying from the server…");
+            const res = await fetch("/api/places", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                lat: found.lat,
+                lon: found.lon,
+                radiusM: radiusKm * 1000,
+                types: kinds,
+              }),
+            });
+            const data = (await res.json()) as { properties?: Property[] };
+            if (!data.properties?.length) throw clientError;
+            properties = data.properties;
+          }
         }
 
         const ranked: Row[] = properties

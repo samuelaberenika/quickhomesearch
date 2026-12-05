@@ -16,6 +16,7 @@ import {
   type RedwoodListing,
 } from "../lib/redwood.ts";
 import { formatMoney } from "../lib/money.ts";
+import { viewboxFor } from "../lib/nominatim.ts";
 import { fileName, fileMatchesProperty } from "../lib/commons.ts";
 
 const hoe = { lat: 50.3648, lon: -4.1427 };
@@ -326,6 +327,16 @@ test("only the apartments inside the searched area become results", () => {
   assert.ok(fiveK[0].distanceKm < 0.2, "the closest is essentially the centre");
   assert.equal(nearbyListings(list, farnborough, 10).length, 2, "Plymouth never joins a 10 km search");
   assert.equal(nearbyListings(list, farnborough, 300).length, 3, "a huge radius does reach it");
+});
+
+test("the fallback's viewbox wraps the radius", () => {
+  const box = viewboxFor(51.2936, -0.7715, 4000).split(",").map(Number);
+  const [west, north, east, south] = box;
+  assert.ok(west < -0.7715 && east > -0.7715, "longitude spans the centre");
+  assert.ok(north > 51.2936 && south < 51.2936, "latitude spans the centre");
+  // 4 km each way: about 0.036 degrees of latitude
+  assert.ok(Math.abs(north - 51.2936 - 0.036) < 0.002, `north edge is ~4 km out, got ${north}`);
+  assert.ok(east - west > 0.09, "at this latitude a degree of longitude is narrower");
 });
 
 test("Commons file names are normalised", () => {
