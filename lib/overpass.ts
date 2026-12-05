@@ -8,6 +8,15 @@ export const KINDS = [
 
 export type Kind = (typeof KINDS)[number];
 
+/** How each kind is written for a reader. */
+export const KIND_LABEL: Record<Kind, string> = {
+  hotel: "Hotel",
+  apartment: "Apartment",
+  hostel: "Hostel",
+  guest_house: "Guest house",
+  chalet: "Chalet",
+};
+
 export type Property = {
   id: string;
   name: string;

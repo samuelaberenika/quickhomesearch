@@ -2,14 +2,14 @@
 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { geocode, type Place } from "../lib/geocode";
-import { KINDS, overpassJson, searchArea, type Kind, type Property } from "../lib/overpass";
+import { KIND_LABEL, KINDS, overpassJson, searchArea, type Kind, type Property } from "../lib/overpass";
 import { DEFAULT_NEARBY, nearbyAmenities, nearbyViaNominatim, type NearbyHit } from "../lib/nearby";
 import CurrencyConverter from "./CurrencyConverter";
 import NearbyPanel from "./NearbyPanel";
-import { distanceKm, formatMiles } from "../lib/distance";
+import { distanceKm } from "../lib/distance";
 import { PROVIDERS, PROVIDERS_BY_RATING, type LinkQuery } from "../lib/links";
 import { matchProperty } from "../lib/match";
-import type { PricedProperty, PriceResult } from "../lib/prices";
+import type { PriceResult } from "../lib/prices";
 import { type Suggestion } from "../lib/suggest";
 import { enrichRows, type Enrichment } from "../lib/enrich";
 import { osmTile } from "../lib/tiles";
@@ -20,6 +20,7 @@ import { stayPricing, nearbyListings, bigGuestyImage, type RedwoodListing } from
 import { searchAreaNominatim } from "../lib/nominatim";
 import { CURRENCIES, convert } from "../lib/money";
 import LiquidSearch from "../components/ui/liquid-search";
+import PropertyCard, { type Row } from "./PropertyCard";
 import {
   Accordion,
   AccordionContent,
@@ -27,7 +28,6 @@ import {
   AccordionTrigger,
 } from "@/components/ui/accordion";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -41,8 +41,6 @@ import {
 import { Slider } from "@/components/ui/slider";
 import { Toggle } from "@/components/ui/toggle";
 
-type Row = Property & { distanceKm: number; pricing?: PricedProperty; tile: string };
-
 /** A Redwood Stays apartment, placed by its real coordinates. */
 type RedwoodRow = { listing: RedwoodListing; distanceKm: number };
 
@@ -50,14 +48,6 @@ type RedwoodRow = { listing: RedwoodListing; distanceKm: number };
 type Merged =
   | { kind: "osm"; id: string; name: string; distanceKm: number; row: Row }
   | { kind: "redwood"; id: string; name: string; distanceKm: number; entry: RedwoodRow };
-
-const KIND_LABEL: Record<Kind, string> = {
-  hotel: "Hotel",
-  apartment: "Apartment",
-  hostel: "Hostel",
-  guest_house: "Guest house",
-  chalet: "Chalet",
-};
 
 /**
  * Plain-English definitions, for anyone who has not booked this kind of place before.
@@ -487,11 +477,6 @@ export default function SearchApp({
       const node = resultsRef.current?.querySelector<HTMLElement>(`[data-row="${id}"]`);
       node?.scrollIntoView({ behavior: "smooth", block: "center" });
     });
-  }
-
-  /** A real photo when one is licensed, otherwise a map tile of the exact spot. */
-  function thumbOf(row: Row) {
-    return enrichment[row.id]?.photos?.[0];
   }
 
   /** Whose surroundings the nearby panel describes: the result you are on, else the centre. */
@@ -969,202 +954,17 @@ export default function SearchApp({
                   }
                   const row = item.row;
                   return (
-                    <Card
-                      asChild
+                    <PropertyCard
                       key={row.id}
-                      className={`card${row.id === activeId ? " is-active" : ""}`}
-                    >
-                      <li
-                        data-row={row.id}
-                        onMouseEnter={() => setActiveId(row.id)}
-                      >
-                        <div className="pin" aria-hidden="true">
-                          {index + 1}
-                        </div>
-                      <figure className="thumb">
-                        {thumbOf(row) ? (
-                          <>
-                            {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <img
-                              src={thumbOf(row)!.url}
-                              alt={`Photo of ${row.name}`}
-                              loading="lazy"
-                            />
-                            <figcaption>
-                              <a
-                                href={thumbOf(row)!.pageUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                              >
-                                {thumbOf(row)!.source}
-                              </a>{" "}
-                              · {thumbOf(row)!.licence} · {thumbOf(row)!.author.slice(0, 40)}
-                            </figcaption>
-                          </>
-                        ) : (
-                          <>
-                            {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <img src={row.tile} alt="" loading="lazy" className="tile" />
-                            <figcaption>Map tile · no licensed photo yet</figcaption>
-                          </>
-                        )}
-                      </figure>
-                      <div className="detail">
-                        <h3>{row.name}</h3>
-
-                        <div className="listing-meta">
-                          <span className="provider-badge">{KIND_LABEL[row.kind]}</span>
-                          {row.pricing?.rating ? (
-                            <span className="reviews">
-                              <span className="rating">{row.pricing.rating.toFixed(1)}/5</span>
-                              {row.pricing.reviews
-                                ? `${row.pricing.reviews.toLocaleString("en-GB")} reviews`
-                                : ""}
-                            </span>
-                          ) : (
-                            <span className="reviews muted">no guest rating yet</span>
-                          )}
-                          <span className="where">
-                            {formatMiles(row.distanceKm)} from centre
-                            {row.address ? ` · ${row.address}` : ""}
-                          </span>
-                          {row.stars ? (
-                            <span className="stars" title={`${row.stars} stars`}>
-                              {"★".repeat(Math.round(row.stars))}
-                            </span>
-                          ) : null}
-                        </div>
-
-                        {row.pricing ? (
-                          <div className="price-block">
-                            <div className="price-headline">
-                              <span className="price-total">
-                                £{row.pricing.bestTotal ?? row.pricing.offers[0]?.total ?? "—"}
-                              </span>
-                              <span className="price-total-label">
-                                cheapest total for {nights} night{nights === 1 ? "" : "s"}
-                              </span>
-                            </div>
-                            <div className="price-sub">
-                              {row.pricing.offers[0]?.perNight ? (
-                                <span>from £{row.pricing.offers[0].perNight} per night</span>
-                              ) : null}
-                              {row.pricing.offers.some((o) => o.freeCancellation) ? (
-                                <span className="flag flag-good">free cancellation available</span>
-                              ) : null}
-                            </div>
-                          </div>
-                        ) : (
-                          <p className="field-hint">
-                            No live price — the booking links below show what it costs.
-                          </p>
-                        )}
-
-                        <div className="room-details">
-                          <h4>About this listing</h4>
-                          <ul>
-                            {row.stars ? (
-                              <li>
-                                {row.stars}-star {KIND_LABEL[row.kind].toLowerCase()}
-                              </li>
-                            ) : null}
-                            <li>Listed on OpenStreetMap</li>
-                            {row.website ? <li className="is-good">Has its own website</li> : null}
-                            {row.phone ? <li>Phone {row.phone}</li> : null}
-                          </ul>
-                        </div>
-
-                        <div className="links">
-                          {row.pricing?.offers.slice(0, 6).map((offer) => (
-                            <a
-                              key={`${offer.source}-${offer.link}`}
-                              className="link-pill"
-                              href={offer.link}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                            >
-                              {offer.source}
-                              {offer.total
-                                ? ` · £${offer.total}`
-                                : offer.perNight
-                                  ? ` · £${offer.perNight}/night`
-                                  : ""}
-                              {offer.freeCancellation ? " · free cancel" : ""}
-                            </a>
-                          ))}
-                          {row.website && (
-                            <a
-                              className="link-pill"
-                              href={row.website}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                            >
-                              Property website
-                            </a>
-                          )}
-                          {row.phone && (
-                            <a
-                              className="link-pill"
-                              href={`tel:${row.phone.replace(/\s/g, "")}`}
-                            >
-                              {row.phone}
-                            </a>
-                          )}
-                        </div>
-
-                        <Accordion type="single" collapsible className="facts">
-                          <AccordionItem value="facts">
-                            <AccordionTrigger>Everything we know</AccordionTrigger>
-                            <AccordionContent>
-                          {enrichment[row.id]?.wikidata?.description && (
-                            <p className="blurb">{enrichment[row.id]?.wikidata?.description}</p>
-                          )}
-                          <dl>
-                            {Object.entries(row.tags)
-                              .sort(([a], [b]) => a.localeCompare(b))
-                              .map(([key, value]) => (
-                                <div key={key}>
-                                  <dt>{key}</dt>
-                                  <dd>{value}</dd>
-                                </div>
-                              ))}
-                          </dl>
-                          <p className="meta">
-                            <a
-                              className="link-pill"
-                              href={row.osmUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                            >
-                              OpenStreetMap record
-                            </a>
-                            {row.tags.wikidata && (
-                              <a
-                                className="link-pill"
-                                href={`https://www.wikidata.org/wiki/${row.tags.wikidata}`}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                              >
-                                Wikidata
-                              </a>
-                            )}
-                            {enrichment[row.id]?.wikidata?.website && (
-                              <a
-                                className="link-pill"
-                                href={enrichment[row.id]?.wikidata?.website}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                              >
-                                Official site
-                              </a>
-                            )}
-                          </p>
-                            </AccordionContent>
-                          </AccordionItem>
-                        </Accordion>
-                      </div>
-                      </li>
-                    </Card>
+                      row={row}
+                      index={index}
+                      active={row.id === activeId}
+                      onHover={() => setActiveId(row.id)}
+                      photo={enrichment[row.id]?.photos?.[0]}
+                      blurb={enrichment[row.id]?.wikidata?.description}
+                      wikidataWebsite={enrichment[row.id]?.wikidata?.website}
+                      nights={nights}
+                    />
                   );
                 })}
               </ol>

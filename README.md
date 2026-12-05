@@ -230,15 +230,31 @@ No component carries a hard-coded colour; everything reads a generated token.
 
 ### Styling mechanics
 
-The look is hand-written CSS in `app/globals.css` — no framework. Tailwind is installed
-only so shadcn-registry components can live in `components/ui` (`cn()` in `lib/utils.ts`,
-`@/*` aliased to the project root). `app/tailwind.css` imports **theme and utilities only,
-never Preflight** — Preflight is a global reset that would quietly rewrite the design, so
-such components carry their own resets instead.
+The look is hand-written CSS in `app/globals.css` — no framework — and **every control is a
+shadcn component**: the passcode gate, the photo gallery, the price converter, the trip
+details, both disclosures, the filters and the result cards all come from
+`components/ui`. shadcn supplies the structure and the behaviour (Radix's focus handling,
+keyboard support and aria wiring); `globals.css` paints it.
 
-One cascade note worth knowing: Tailwind utilities land in the `utilities` layer while
-`globals.css` is unlayered, and **unlayered rules beat layered ones regardless of
-specificity**. Give a component an explicit style where that matters.
+Two things make that work rather than fight:
+
+- **Tailwind utilities land in the `utilities` layer, and `globals.css` is unlayered —
+  and unlayered rules beat layered ones regardless of specificity.** So each component
+  keeps the class name this app already used (`className="card"`, `"btn"`, `"flag
+  flag-deposit"`) and the existing design carries straight over.
+- **A bridge in `app/tailwind.css` maps shadcn's own token names onto the generated
+  palette** (`--color-primary: var(--accent-deep)`, `--color-ring: var(--focus)`), so a
+  shadcn component is painted by `tools/palette.py` without carrying a colour of its own.
+  Mind the collision: shadcn's `accent` is a hover *surface*, not this app's brand accent,
+  which is mapped to `primary`.
+
+`app/tailwind.css` imports **theme and utilities only, never Preflight** — Preflight is a
+global reset that would quietly rewrite the design. The three things shadcn actually leans
+on (inherit the font, inherit the colour, drop the browser's button chrome) are added
+scoped there instead.
+
+`components/ui/card.tsx` gained `asChild`, because a result card is a list item and
+without it the results list would have had to hold a `div`.
 
 `components/ui/liquid-search.tsx` is the site's one search box — a plain, always-visible
 input with the type-ahead as a solid panel under it. It replaced a command-palette overlay,
