@@ -5,6 +5,15 @@ import { PROVIDERS, fallbackSearch } from "../lib/links.ts";
 import { buildQuery, normalise } from "../lib/overpass.ts";
 import { matchProperty } from "../lib/match.ts";
 import { toSuggestions } from "../lib/suggest.ts";
+import { osmTile } from "../lib/tiles.ts";
+import {
+  collectPhotos,
+  downsizeWixImage,
+  encodeImageUrl,
+  parseRedwoodPage,
+  propertySlugs,
+} from "../lib/redwood.ts";
+import { fileName, fileMatchesProperty } from "../lib/commons.ts";
 
 const hoe = { lat: 50.3648, lon: -4.1427 };
 
@@ -120,6 +129,111 @@ test("suggestions become short labels with a detail line, UK only", () => {
   assert.equal(out[0].detail, "Plymouth, United Kingdom", "the county is not repeated");
   assert.equal(out[0].lat, 50.3658);
   assert.equal(out[0].lon, -4.1416);
+});
+
+test("map tile maths lands on real tiles", () => {
+  assert.equal(
+    osmTile(0, 0, 1),
+    "https://tile.openstreetmap.org/1/1/1.png",
+    "the null island at zoom 1 is the bottom-right of four tiles",
+  );
+  const hoe = osmTile(50.3648, -4.1427, 16);
+  assert.match(hoe, /^https:\/\/tile\.openstreetmap\.org\/16\/\d+\/\d+\.png$/);
+  const [x, y] = hoe.match(/16\/(\d+)\/(\d+)/)!.slice(1).map(Number);
+  assert.ok(x > 0 && x < 65536 && y > 0 && y < 65536, "tile must be inside the grid");
+  // a kilometre away must be a different tile at this zoom
+  assert.notEqual(osmTile(50.3738, -4.1427, 16), hoe);
+});
+
+test("Redwood photos are de-duplicated by media id and the logo is dropped", () => {
+  const html = `
+    <img src="https://static.wixstatic.com/media/c64ba2_e494ef34c8f74428877ff4bfba082d9e~mv2.png/v1/crop/x_48,y_0,w_521,h_200/fill/w_162,h_62,al_c,q_90/logo.png">
+    <img src="https://static.wixstatic.com/media/c64ba2_abc~mv2.png/v1/fill/w_500,h_400,al_c/room.png">
+    <img src="https://static.wixstatic.com/media/c64ba2_abc~mv2.png/v1/fill/w_1200,h_900,al_c/room.png">
+    <img src="https://static.wixstatic.com/media/c64ba2_def~mv2.jpg/v1/fill/w_900,h_600,al_c/lounge.jpg">
+  `;
+  const photos = collectPhotos(html);
+  assert.equal(photos.length, 2, "one entry per image, logo excluded");
+  assert.ok(photos[0].includes("w_480"), `requested a card-sized image: ${photos[0]}`);
+});
+
+test("a Redwood listing page parses into facts", () => {
+  const html = `
+    <html><head>
+      <title>The Forbury</title>
+      <meta property="og:image" content="https://static.wixstatic.com/media/c64ba2_hero~mv2.png/v1/fill/w_1280,h_900,al_c/hero.png">
+    </head><body>
+      <p>The Forbury Reading EXPLORE PROPERTY CHECK AVAILABILITY</p>
+      <h2>About this property</h2>
+      <p>Welcome to Redwood Stays. This 2nd-floor apartment can accommodate a maximum of 4 adults.</p>
+      <h2>The Space</h2><p>Lounge, kitchen and two bedrooms.</p>
+      <a href="https://book.guesty.com/forbury?checkin=2026-12-25">BOOK NOW</a>
+    </body></html>`;
+  const listing = parseRedwoodPage(html, "the-forbury");
+  assert.equal(listing.name, "The Forbury");
+  assert.equal(listing.town, "Reading");
+  assert.equal(listing.sleeps, 4);
+  assert.match(listing.bookingUrl ?? "", /guesty/);
+  assert.match(listing.blurb ?? "", /maximum of 4 adults/);
+  assert.ok(!(listing.blurb ?? "").includes("The Space"), "blurb stops at the next section");
+  assert.equal(listing.url, "https://www.redwoodstays.com/properties/the-forbury");
+});
+
+test("sitemap slugs are read from the properties sitemap", () => {
+  const xml = `<urlset>
+    <url><loc>https://www.redwoodstays.com/properties/the-forbury</loc></url>
+    <url><loc>https://www.redwoodstays.com/properties/camp-road</loc></url>
+  </urlset>`;
+  assert.deepEqual(propertySlugs(xml), ["the-forbury", "camp-road"]);
+});
+
+test("Redwood images are down-sized to card width", () => {
+  const url =
+    "https://static.wixstatic.com/media/c64ba2_a9d~mv2.png/v1/fill/w_1280,h_900,al_c/Homely%20Twin%20Beds.png";
+  assert.equal(
+    downsizeWixImage(url),
+    "https://static.wixstatic.com/media/c64ba2_a9d~mv2.png/v1/fill/w_480,h_360,al_c/Homely%20Twin%20Beds.png",
+  );
+  // a crop segment describes the source window and must survive untouched
+  const cropped =
+    "https://static.wixstatic.com/media/c64ba2_x~mv2.png/v1/crop/x_48,y_0,w_521,h_200/fill/w_162,h_62,al_c,q_90/logo.png";
+  const out = downsizeWixImage(cropped);
+  assert.ok(out.includes("crop/x_48,y_0,w_521,h_200"), "crop window preserved");
+  assert.ok(out.includes("w_480,h_360"), "output size rewritten");
+});
+
+test("image URLs are made browser-safe", () => {
+  assert.equal(
+    encodeImageUrl(
+      "https://static.wixstatic.com/media/c64ba2_a9d~mv2.png/v1/fill/w_1280,h_900,al_c/2nd Bedroom Details.png",
+    ),
+    "https://static.wixstatic.com/media/c64ba2_a9d~mv2.png/v1/fill/w_1280,h_900,al_c/2nd%20Bedroom%20Details.png",
+  );
+  // already-encoded URLs are left alone
+  const encoded = "https://upload.wikimedia.org/wikipedia/commons/thumb/4/49/Duke_3a.jpg/960px-Duke_3a.jpg";
+  assert.equal(encodeImageUrl(encoded), encoded);
+});
+
+test("Commons file names are normalised", () => {
+  assert.equal(fileName("File:Duke of Cornwall Hotel 3a.jpg"), "Duke_of_Cornwall_Hotel_3a.jpg");
+  assert.equal(fileName("File:Already_Underscored.jpg"), "Already_Underscored.jpg");
+  assert.equal(fileName(undefined), undefined);
+});
+
+test("only a photo that names the property is accepted", () => {
+  const cases: Array<[string, string, boolean]> = [
+    ["Duke of Cornwall Hotel - geograph.org.uk - 5340276.jpg", "Duke of Cornwall", true],
+    ["New Continental - geograph.org.uk - 5205701.jpg", "New Continental", true],
+    ["Premier Inn - geograph.org.uk - 5457810.jpg", "Premier Inn", true],
+    // real near-misses from the Plymouth run
+    ["Plymouth Citybus 433 X501EGK (50628998251).jpg", "Plymouth Central", false],
+    ["Grand Hotel apartments - geograph.org.uk - 4658971.jpg", "Grosvenor Hotel", false],
+    ["Former Palace Theatre, Union Street, Plymouth, Devon.jpg", "Plymouth Backpackers", false],
+    ["Premier Inn, Sutton Harbour - geograph.org.uk - 5309.jpg", "Premier Inn Lockyers Quay", false],
+  ];
+  for (const [file, name, expected] of cases) {
+    assert.equal(fileMatchesProperty(file, name), expected, `${name} vs ${file}`);
+  }
 });
 
 test("price matching prefers a name hit and rejects a distant stranger", () => {

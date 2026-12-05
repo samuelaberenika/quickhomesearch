@@ -13,6 +13,15 @@ Built for one person to use from a phone. Open source, MIT licensed.
 - **Suggests places as you type** — "Plym" offers Plymouth, Plym Bridge, Plymtree…
   Arrow keys move, Enter picks, and picking skips the coordinate lookup. The list is
   restricted to the UK.
+- **Photos where a free licence exists.** Wikimedia Commons images that actually name
+  the property, with the licence and photographer shown. Everything else gets a map
+  tile of its exact spot rather than a photo we have no right to show.
+- **Every fact we hold**, per place, one click away: the full OpenStreetMap tag set
+  (brand, operator, address, phone, wifi and its fee, air conditioning, wheelchair
+  access, rooms, stars, email, last survey date), plus the Wikidata description and
+  links to both records.
+- **Redwood Stays' own 23 serviced apartments**, pulled from their site with photos,
+  town, capacity and their direct booking link, credited and linked back.
 - **Shows them on a map** (Leaflet + OpenStreetMap tiles) beside the list, numbered
   to match.
 - **One tap to each booking site** with the area — and the dates where the site
@@ -112,6 +121,41 @@ Overpass mirrors are tried in order (`overpass-api.de`, `lz4.overpass-api.de`,
 `maps.mail.ru`) because the main server is often at capacity. `overpass.osm.ch` is
 deliberately excluded — it holds only Swiss data and answers "0 results" for the UK
 instead of failing, which reads as "nothing here".
+
+## Where the photos come from (and what they cost)
+
+Free photos of a specific building are the scarce thing, not the facts:
+
+| Source | Plymouth coverage | Notes |
+|---|---|---|
+| OpenStreetMap itself | 0 of 31 | Not one place carried an `image` tag. |
+| Wikidata `P18` | 4 of 31 | Real photos, CC BY-SA or CC0. Only 7 places carry a Wikidata link at all. |
+| Wikimedia Commons by proximity | +4 more | Accepted **only** when the file name contains the property's whole name. Proximity alone returned the street, once literally a bus ("Plymouth Citybus 433" for Plymouth Central). |
+| Map tile | the rest | One OSM tile of the exact spot. Free, always available, obviously a map rather than pretending to be a photo. |
+| Redwood Stays | 23 of 23 own listings | Their photos, from their CDN, credited and linked back. Ask them before reusing. |
+
+Credits are licence obligations, so every Wikimedia photo renders its licence and
+photographer, linked to the file page.
+
+**Image weight:** Wix serves 1280px PNGs — 2.4 MB each, so 23 Redwood cards were
+~55 MB. The app rewrites each URL to `w_480,h_360,q_80` (360 KB, ~6.7× lighter) and
+leaves `crop` steps alone, since those describe the source window, not the output.
+
+## Redwood Stays
+
+Pulled from their own site, which `robots.txt` allows. 23 properties via their
+sitemap → per-page parse of name, town, capacity, blurb, photos and booking link
+(server-side, cached six hours, three pages at a time). Honest limits:
+
+- Their pages embed **no real coordinates** — Wix puts the UK centroid (55.378,
+  −3.435) in the map component, so these listings show a town, not a pin. They are a
+  Hampshire/Berkshire operator (Farnborough, Aldershot, Basingstoke, Camberley, Alton,
+  Reading), so they do not overlap a Plymouth search.
+- Capacity parses on 17 of 23 (the pages phrase it as "sleeps 6", "maximum of 4
+  adults" or "can accommodate 4 guests"); bedrooms and bathrooms are rarely stated as
+  numbers, so they show only when present.
+- Photos remain their property. They are shown with a credit and a link back; ask for
+  permission before reusing them anywhere else.
 
 ## Attribution and limits
 

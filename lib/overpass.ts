@@ -19,6 +19,9 @@ export type Property = {
   phone?: string;
   address?: string;
   rooms?: number;
+  /** Every tag OSM holds for the place, so the page can show all of it. */
+  tags: Record<string, string>;
+  osmUrl: string;
 };
 
 type OsmElement = {
@@ -70,18 +73,22 @@ export async function searchArea(
   lon: number,
   radiusM: number,
   types: string[] = ["accommodation"],
+  onAttempt?: (attempt: number, host: string, total: number) => void,
 ): Promise<Property[]> {
   const query = buildQuery(lat, lon, radiusM, types);
   let lastError = "no endpoint answered";
   let emptyReply: OsmElement[] | undefined;
 
-  for (const endpoint of ENDPOINTS) {
+  for (const [index, endpoint] of ENDPOINTS.entries()) {
     const host = new URL(endpoint).host;
+    onAttempt?.(index + 1, host, ENDPOINTS.length);
     try {
       const res = await fetch(endpoint, {
         method: "POST",
         body: new URLSearchParams({ data: query }),
-        signal: AbortSignal.timeout(14000),
+        // Short on purpose: when every mirror is at capacity the user should hear
+        // back in seconds, not stare at a button for a minute.
+        signal: AbortSignal.timeout(9000),
       });
       if (!res.ok) {
         lastError = `${host} returned ${res.status}`;
@@ -138,6 +145,8 @@ export function normalise(elements: OsmElement[]): Property[] {
         .filter(Boolean)
         .join(", ") || undefined,
       rooms: parseInt(tags.rooms ?? "", 10) || undefined,
+      tags,
+      osmUrl: `https://www.openstreetmap.org/${el.type}/${el.id}`,
     });
   }
   return dedupe(out);

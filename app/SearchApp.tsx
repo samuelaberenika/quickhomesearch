@@ -13,10 +13,13 @@ import { PROVIDERS, type LinkQuery } from "../lib/links";
 import { matchProperty } from "../lib/match";
 import type { PricedProperty, PriceResult } from "../lib/prices";
 import type { Suggestion } from "../lib/suggest";
+import { enrichRows, type Enrichment } from "../lib/enrich";
+import { osmTile } from "../lib/tiles";
 import MapPanel, { type MapPin } from "./MapPanel";
+import RedwoodSection from "./RedwoodSection";
 import WhereInput from "./WhereInput";
 
-type Row = Property & { distanceKm: number; pricing?: PricedProperty };
+type Row = Property & { distanceKm: number; pricing?: PricedProperty; tile: string };
 
 const KIND_LABEL: Record<Kind, string> = {
   hotel: "Hotel",
@@ -61,9 +64,11 @@ export default function SearchApp({
   const [picked, setPicked] = useState<Suggestion | null>(null);
   const [rows, setRows] = useState<Row[] | null>(null);
   const [busy, setBusy] = useState(false);
+  const [stage, setStage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [priceNote, setPriceNote] = useState<string | null>(null);
   const [priceInfo, setPriceInfo] = useState<PriceResult | null>(null);
+  const [enrichment, setEnrichment] = useState<Record<string, Enrichment>>({});
 
   const [sort, setSort] = useState<"distance" | "name" | "price">("distance");
   const [onlyWithWebsite, setOnlyWithWebsite] = useState(false);
@@ -97,18 +102,36 @@ export default function SearchApp({
       setActiveId(null);
 
       try {
+        setStage("Looking up the place…");
         const chosen = picked && picked.short === place.trim() ? picked : null;
         const found: Place = chosen
           ? { lat: chosen.lat, lon: chosen.lon, label: chosen.short, short: chosen.short }
           : await geocode(place);
         setCentre(found);
-        const properties = await searchArea(found.lat, found.lon, radiusKm * 1000, kinds);
+        const properties = await searchArea(
+          found.lat,
+          found.lon,
+          radiusKm * 1000,
+          kinds,
+          (attempt, host, total) =>
+            setStage(`Searching places — ${host} (${attempt} of ${total})…`),
+        );
 
         const ranked: Row[] = properties
-          .map((p) => ({ ...p, distanceKm: distanceKm(found, p) }))
+          .map((p) => ({
+            ...p,
+            distanceKm: distanceKm(found, p),
+            tile: osmTile(p.lat, p.lon),
+          }))
           .filter((p) => p.distanceKm <= radiusKm * 1.25)
           .sort((a, b) => a.distanceKm - b.distanceKm);
         setRows(ranked);
+        setEnrichment({});
+
+        // Photos run after the list is on screen and never block it.
+        enrichRows(ranked, (id, patch) =>
+          setEnrichment((current) => ({ ...current, [id]: { ...current[id], ...patch } })),
+        ).catch(() => undefined);
 
         localStorage.setItem(
           STORE_KEY,
@@ -139,6 +162,7 @@ export default function SearchApp({
         setRows(null);
       } finally {
         setBusy(false);
+        setStage(null);
       }
     },
     [place, radiusKm, kinds, checkIn, checkOut, adults],
@@ -177,6 +201,11 @@ export default function SearchApp({
       const node = resultsRef.current?.querySelector<HTMLElement>(`[data-row="${id}"]`);
       node?.scrollIntoView({ behavior: "smooth", block: "center" });
     });
+  }
+
+  /** A real photo when one is licensed, otherwise a map tile of the exact spot. */
+  function thumbOf(row: Row) {
+    return enrichment[row.id]?.photos?.[0];
   }
 
   return (
@@ -286,6 +315,12 @@ export default function SearchApp({
             {busy ? "Searching…" : "Search"}
           </button>
         </div>
+
+        {busy && stage && (
+          <p className="field-hint" role="status" style={{ marginTop: 10 }}>
+            {stage}
+          </p>
+        )}
       </form>
 
       {error && (
@@ -392,6 +427,34 @@ export default function SearchApp({
                     <div className="pin" aria-hidden="true">
                       {index + 1}
                     </div>
+                    <figure className="thumb">
+                      {thumbOf(row) ? (
+                        <>
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={thumbOf(row)!.url}
+                            alt={`Photo of ${row.name}`}
+                            loading="lazy"
+                          />
+                          <figcaption>
+                            <a
+                              href={thumbOf(row)!.pageUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                            >
+                              {thumbOf(row)!.source}
+                            </a>{" "}
+                            · {thumbOf(row)!.licence} · {thumbOf(row)!.author.slice(0, 40)}
+                          </figcaption>
+                        </>
+                      ) : (
+                        <>
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img src={row.tile} alt="" loading="lazy" className="tile" />
+                          <figcaption>Map tile · no licensed photo yet</figcaption>
+                        </>
+                      )}
+                    </figure>
                     <div>
                       <h3>{row.name}</h3>
                       <div className="meta">
@@ -445,6 +508,53 @@ export default function SearchApp({
                           </a>
                         )}
                       </div>
+
+                      <details className="facts">
+                        <summary>Everything we know</summary>
+                        {enrichment[row.id]?.wikidata?.description && (
+                          <p className="blurb">{enrichment[row.id]?.wikidata?.description}</p>
+                        )}
+                        <dl>
+                          {Object.entries(row.tags)
+                            .sort(([a], [b]) => a.localeCompare(b))
+                            .map(([key, value]) => (
+                              <div key={key}>
+                                <dt>{key}</dt>
+                                <dd>{value}</dd>
+                              </div>
+                            ))}
+                        </dl>
+                        <p className="meta">
+                          <a
+                            className="link-pill"
+                            href={row.osmUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            OpenStreetMap record
+                          </a>
+                          {row.tags.wikidata && (
+                            <a
+                              className="link-pill"
+                              href={`https://www.wikidata.org/wiki/${row.tags.wikidata}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                            >
+                              Wikidata
+                            </a>
+                          )}
+                          {enrichment[row.id]?.wikidata?.website && (
+                            <a
+                              className="link-pill"
+                              href={enrichment[row.id]?.wikidata?.website}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                            >
+                              Official site
+                            </a>
+                          )}
+                        </p>
+                      </details>
                     </div>
                   </li>
                 ))}
@@ -462,6 +572,8 @@ export default function SearchApp({
           </aside>
         </div>
       )}
+
+      <RedwoodSection />
 
       <footer className="footnote">
         <span>
