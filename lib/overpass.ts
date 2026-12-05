@@ -72,6 +72,45 @@ function tourismFilter(types: string[]): string {
   return `["tourism"~"^(${wanted.join("|")})$"]`;
 }
 
+/**
+ * One Overpass query, mirrors tried in order, reply parsed. The area search has its
+ * own richer version of this loop; this one is for callers that only need elements
+ * back (the amenity lookup).
+ */
+export async function overpassJson(
+  query: string,
+  options: { maxAttempts?: number; timeoutMs?: number } = {},
+): Promise<unknown> {
+  const endpoints = options.maxAttempts ? ENDPOINTS.slice(0, options.maxAttempts) : ENDPOINTS;
+  const timeoutMs = options.timeoutMs ?? 9000;
+  let lastError = "no endpoint answered";
+
+  for (const endpoint of endpoints) {
+    const host = new URL(endpoint).host;
+    try {
+      const res = await fetch(endpoint, {
+        method: "POST",
+        body: new URLSearchParams({ data: query }),
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+      if (!res.ok) {
+        lastError = `${host} returned ${res.status}`;
+        continue;
+      }
+      const json = JSON.parse(await res.text()) as { elements?: unknown[] };
+      if (!Array.isArray(json.elements)) {
+        lastError = `${host} sent no elements`;
+        continue;
+      }
+      return json;
+    } catch (err) {
+      lastError = `${host}: ${err instanceof Error ? err.message : "request failed"}`;
+    }
+  }
+
+  throw new Error(`OpenStreetMap did not respond (${lastError}). Try again in a moment.`);
+}
+
 export async function searchArea(
   lat: number,
   lon: number,

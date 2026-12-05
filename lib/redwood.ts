@@ -61,6 +61,25 @@ export function guestyImage(url: string, width = 480, height = 360): string {
   return `${url.slice(0, at + marker.length)}c_fill,w_${width},h_${height},q_70/${url.slice(at + marker.length)}`;
 }
 
+/**
+ * The same photo at gallery size. The stored URLs already carry our card transform, so
+ * this replaces it rather than chaining a second one onto it — Cloudinary would honour
+ * both, and the result would still be a card-sized file.
+ *
+ * `c_limit` keeps the aspect ratio and only ever shrinks, so a small original is not
+ * upscaled into a blurry one.
+ */
+export function bigGuestyImage(url: string, width = 1600): string {
+  const marker = "/image/upload/";
+  const at = url.indexOf(marker);
+  if (at < 0) return url;
+  const head = url.slice(0, at + marker.length);
+  const tail = url
+    .slice(at + marker.length)
+    .replace(/^c_(fill|limit),w_\d+(,h_\d+)?,q_\d+\//, "");
+  return `${head}c_limit,w_${width},q_82/${tail}`;
+}
+
 /** Guesty stores full-size originals per listing; a card needs the first few. */
 export function collectGuestyPhotos(pictures: unknown, limit = 14): string[] {
   if (!Array.isArray(pictures)) return [];

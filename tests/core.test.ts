@@ -13,10 +13,13 @@ import {
   nearbyListings,
   parseGuestyPage,
   stayPricing,
+  guestyImage,
+  bigGuestyImage,
   type RedwoodListing,
 } from "../lib/redwood.ts";
-import { formatMoney } from "../lib/money.ts";
+import { formatMoney, convert } from "../lib/money.ts";
 import { viewboxFor } from "../lib/nominatim.ts";
+import { NEARBY_CATEGORIES, buildNearbyQuery, nominatimNearbyUrl, parseNearby } from "../lib/nearby.ts";
 import { fileName, fileMatchesProperty } from "../lib/commons.ts";
 
 const hoe = { lat: 50.3648, lon: -4.1427 };
@@ -337,6 +340,72 @@ test("the fallback's viewbox wraps the radius", () => {
   // 4 km each way: about 0.036 degrees of latitude
   assert.ok(Math.abs(north - 51.2936 - 0.036) < 0.002, `north edge is ~4 km out, got ${north}`);
   assert.ok(east - west > 0.09, "at this latitude a degree of longitude is narrower");
+});
+
+test("the nearby lookup asks for every category in one request", () => {
+  const cats = NEARBY_CATEGORIES.filter((c) => ["rail", "fuel", "town_centre"].includes(c.id));
+  const query = buildNearbyQuery(51.2936, -0.7715, 3000, cats);
+  assert.equal((query.match(/\[out:json\]/g) || []).length, 1, "one request header");
+  assert.equal((query.match(/out center/g) || []).length, 1, "one output clause");
+  assert.ok(query.includes('["railway"~"^(station|halt)$"]'), "rail includes halts");
+  assert.ok(query.includes('["amenity"="fuel"]'), "a single value stays an equality");
+  assert.ok(query.includes('["place"~"^(town|city|village|suburb)$"]'), "place is an alternation");
+  assert.ok(query.includes("(around:3000,51.293600,-0.771500)"), "around the point");
+});
+
+test("only the nearest of each category survives", () => {
+  const cats = NEARBY_CATEGORIES.filter((c) => ["rail", "supermarket"].includes(c.id));
+  const elements = [
+    { lat: 51.3, lon: -0.77, tags: { railway: "station", name: "Far station" } },
+    { lat: 51.2936, lon: -0.7715, tags: { railway: "station", name: "Near station" } },
+    { lat: 51.295, lon: -0.772, tags: { shop: "supermarket", name: "Tesco" } },
+    { lat: 51.31, lon: -0.78, tags: { shop: "convenience", name: "Not a supermarket" } },
+  ];
+  const hits = parseNearby(elements, 51.2936, -0.7715, cats);
+  assert.equal(hits.length, 2, "one row per category, the convenience shop is not one");
+  assert.equal(hits[0].categoryId, "rail", "nearest first");
+  assert.equal(hits[0].name, "Near station", "the nearer of two stations wins");
+  assert.ok(hits[0].distanceKm < 0.01);
+  assert.equal(hits.find((h) => h.categoryId === "supermarket")?.name, "Tesco");
+});
+
+test("the Nominatim fallback is a bounded category search", () => {
+  const rail = NEARBY_CATEGORIES.find((c) => c.id === "rail")!;
+  const url = new URL(nominatimNearbyUrl(rail, "station", 51.2936, -0.7715, 3000));
+  assert.equal(url.searchParams.get("q"), "[railway=station]", "category form");
+  assert.equal(url.searchParams.get("bounded"), "1", "bounded to the box");
+  assert.equal(url.searchParams.get("format"), "jsonv2");
+  assert.ok(url.searchParams.get("viewbox")?.startsWith("-0."), "a box around the point");
+
+  // The usual UK case is a town, and "town" is listed first so that is one request.
+  const town = NEARBY_CATEGORIES.find((c) => c.id === "town_centre")!;
+  assert.equal(town.values[0], "town", "most likely value first");
+});
+
+test("the gallery photo replaces the card transform instead of chaining onto it", () => {
+  const original = "https://assets.guesty.com/image/upload/v123/abc.jpg";
+  const card = guestyImage(original, 480, 360);
+  assert.equal(
+    card,
+    "https://assets.guesty.com/image/upload/c_fill,w_480,h_360,q_70/v123/abc.jpg",
+  );
+  const big = bigGuestyImage(card);
+  assert.equal(
+    big,
+    "https://assets.guesty.com/image/upload/c_limit,w_1600,q_82/v123/abc.jpg",
+    "one transform, the big one — chaining would still serve a card-sized file",
+  );
+  assert.ok(!big.includes("c_fill"), "the card transform is gone, not doubled");
+  assert.equal(bigGuestyImage(original), big, "works on an untransformed URL too");
+});
+
+test("converting between two non-sterling currencies goes through sterling", () => {
+  const rates = { USD: 1.25, EUR: 0.85 }; // units per 1 GBP
+  // 100 USD = 80 GBP = 68 EUR
+  const value = convert(100, "USD", "EUR", rates);
+  assert.ok(value !== null);
+  assert.ok(Math.abs(value - 68) < 1e-6, `expected 68, got ${value}`);
+  assert.equal(convert(1, "USD", "EUR", {}), null, "no rate, no invented number");
 });
 
 test("Commons file names are normalised", () => {

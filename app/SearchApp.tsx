@@ -2,7 +2,10 @@
 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { geocode, type Place } from "../lib/geocode";
-import { KINDS, searchArea, type Kind, type Property } from "../lib/overpass";
+import { KINDS, overpassJson, searchArea, type Kind, type Property } from "../lib/overpass";
+import { DEFAULT_NEARBY, nearbyAmenities, nearbyViaNominatim, type NearbyHit } from "../lib/nearby";
+import CurrencyConverter from "./CurrencyConverter";
+import NearbyPanel from "./NearbyPanel";
 import { distanceKm, formatMiles } from "../lib/distance";
 import { PROVIDERS, PROVIDERS_BY_RATING, type LinkQuery } from "../lib/links";
 import { matchProperty } from "../lib/match";
@@ -13,7 +16,7 @@ import { osmTile } from "../lib/tiles";
 import MapPanel, { type MapPin } from "./MapPanel";
 import RedwoodCard from "./RedwoodCard";
 import PhotoGallery from "./PhotoGallery";
-import { stayPricing, nearbyListings, type RedwoodListing } from "../lib/redwood";
+import { stayPricing, nearbyListings, bigGuestyImage, type RedwoodListing } from "../lib/redwood";
 import { searchAreaNominatim } from "../lib/nominatim";
 import { CURRENCIES } from "../lib/money";
 import LiquidSearch from "../components/ui/liquid-search";
@@ -44,6 +47,9 @@ const KIND_DEFINITION: Record<Kind, string> = {
 };
 
 const STORE_KEY = "qhs:last-search";
+
+/** How far out the amenity lookup looks. Small on purpose: the nearest of each is the point. */
+const NEARBY_RADIUS_KM = 3;
 
 /** One-tap towns, shown under the search bar. */
 const POPULAR_TOWNS = ["London", "Manchester", "Birmingham", "Edinburgh"];
@@ -98,8 +104,18 @@ export default function SearchApp({
   const [autoSubmit, setAutoSubmit] = useState(0);
   const [redwood, setRedwood] = useState<RedwoodRow[] | null>(null);
   const [rates, setRates] = useState<Record<string, number>>({});
+  const [rateMeta, setRateMeta] = useState<{
+    date: string | null;
+    ecb: string[];
+    otherUpdated: string | null;
+  }>({ date: null, ecb: [], otherUpdated: null });
   const [currency, setCurrency] = useState<string>("GBP");
   const [gallery, setGallery] = useState<{ listing: RedwoodListing; index: number } | null>(null);
+
+  const [nearbyCats, setNearbyCats] = useState<string[]>([...DEFAULT_NEARBY]);
+  const [nearbyHits, setNearbyHits] = useState<NearbyHit[] | null>(null);
+  const [nearbyBusy, setNearbyBusy] = useState(false);
+  const [nearbyNote, setNearbyNote] = useState<string | null>(null);
 
   const resultsRef = useRef<HTMLOListElement>(null);
 
@@ -119,16 +135,36 @@ export default function SearchApp({
     }
   }, []);
 
+  /** One rate table for the whole site, not a per-search cost. */
+  useEffect(() => {
+    fetch("/api/rates")
+      .then(
+        (r) =>
+          r.json() as Promise<{
+            rates?: Record<string, number>;
+            date?: string | null;
+            ecb?: string[];
+            otherUpdated?: string | null;
+          }>,
+      )
+      .then((data) => {
+        setRates(data.rates ?? {});
+        setRateMeta({
+          date: data.date ?? null,
+          ecb: data.ecb ?? [],
+          otherUpdated: data.otherUpdated ?? null,
+        });
+      })
+      .catch(() => undefined);
+  }, []);
+
   /** Redwood Stays' apartments, kept to this radius by their real coordinates. */
   const loadRedwood = useCallback(
     (found: Place) => {
       fetch("/api/redwood")
-        .then(
-          (r) =>
-            r.json() as Promise<{ listings: RedwoodListing[]; rates: Record<string, number> }>,
-        )
+        .then((r) => r.json() as Promise<{ listings: RedwoodListing[] }>)
         .then((data) => {
-          setRates(data.rates ?? {});
+          // Rates come from /api/rates — the full table, not this call's shortlist.
           setRedwood(nearbyListings(data.listings ?? [], found, radiusKm));
         })
         .catch(() => setRedwood([]));
@@ -367,6 +403,94 @@ export default function SearchApp({
     return enrichment[row.id]?.photos?.[0];
   }
 
+  /** Whose surroundings the nearby panel describes: the result you are on, else the centre. */
+  const nearbySubject = useMemo(() => {
+    if (activeId) {
+      const row = (rows ?? []).find((r) => r.id === activeId);
+      if (row) return { lat: row.lat, lon: row.lon, label: row.name };
+      const flat = (redwood ?? []).find((entry) => `rw-${entry.listing.id}` === activeId);
+      if (flat && typeof flat.listing.lat === "number" && typeof flat.listing.lng === "number") {
+        return { lat: flat.listing.lat, lon: flat.listing.lng, label: flat.listing.name };
+      }
+    }
+    if (!centre) return null;
+    return { lat: centre.lat, lon: centre.lon, label: centre.short ?? place };
+  }, [activeId, rows, redwood, centre, place]);
+
+  // A different subject means the distances on screen are about somewhere else.
+  useEffect(() => {
+    setNearbyHits(null);
+    setNearbyNote(null);
+  }, [activeId, centre]);
+
+  const runNearby = useCallback(async () => {
+    if (!nearbySubject) return;
+    setNearbyBusy(true);
+    setNearbyNote(null);
+    const radiusM = NEARBY_RADIUS_KM * 1000;
+    try {
+      let hits: NearbyHit[];
+      try {
+        // Two mirrors from the browser first: this is the richest answer.
+        hits = await nearbyAmenities(
+          nearbySubject.lat,
+          nearbySubject.lon,
+          radiusM,
+          nearbyCats,
+          (query) => overpassJson(query, { maxAttempts: 2, timeoutMs: 9000 }),
+        );
+      } catch {
+        // Overpass rate-limits and blocks whole networks and is often down for the
+        // browser *and* for our server at once. Nominatim holds the same data.
+        try {
+          hits = await nearbyViaNominatim(
+            nearbySubject.lat,
+            nearbySubject.lon,
+            radiusM,
+            nearbyCats,
+            async (url) => {
+              const res = await fetch(url, { headers: { Accept: "application/json" } });
+              if (!res.ok) throw new Error(`Nominatim returned ${res.status}`);
+              return (await res.json()) as never[];
+            },
+          );
+        } catch {
+          // Last try, from a different network entirely.
+          const res = await fetch("/api/nearby", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              lat: nearbySubject.lat,
+              lon: nearbySubject.lon,
+              radiusM,
+              ids: nearbyCats,
+            }),
+          });
+          const data = (await res.json()) as { hits?: NearbyHit[]; note?: string };
+          // A note means the lookup failed; an empty list is a real answer.
+          if (data.note) throw new Error(data.note);
+          hits = data.hits ?? [];
+        }
+      }
+      setNearbyHits(hits);
+    } catch (err) {
+      setNearbyNote(
+        err instanceof Error ? err.message : "Could not check the area just now.",
+      );
+      setNearbyHits(null);
+    } finally {
+      setNearbyBusy(false);
+    }
+  }, [nearbySubject, nearbyCats]);
+
+  const toggleNearbyCat = useCallback((id: string) => {
+    setNearbyHits(null);
+    setNearbyNote(null);
+    setNearbyCats((current) =>
+      current.includes(id) ? current.filter((c) => c !== id) : [...current, id],
+    );
+  }, []);
+
   return (
     <>
       <header className="masthead">
@@ -509,6 +633,15 @@ export default function SearchApp({
           )}
         </section>
       </form>
+
+      <CurrencyConverter
+        rates={rates}
+        rateDate={rateMeta.date}
+        ecbCodes={rateMeta.ecb}
+        otherUpdated={rateMeta.otherUpdated}
+        activeCurrency={currency}
+        onUseCurrency={setCurrency}
+      />
 
       {error && (
         <p className="banner" role="alert">
@@ -821,13 +954,24 @@ export default function SearchApp({
               activeId={activeId}
               onSelect={focusRow}
             />
+            <NearbyPanel
+              subject={nearbySubject?.label ?? "the searched area"}
+              selected={nearbyCats}
+              onToggle={toggleNearbyCat}
+              hits={nearbyHits}
+              busy={nearbyBusy}
+              note={nearbyNote}
+              radiusKm={NEARBY_RADIUS_KM}
+              onRun={runNearby}
+            />
           </aside>
         </div>
       )}
 
       {gallery && (
         <PhotoGallery
-          photos={gallery.listing.photos}
+          photos={gallery.listing.photos.map((p) => bigGuestyImage(p))}
+          thumbs={gallery.listing.photos}
           title={gallery.listing.name}
           index={gallery.index}
           onIndex={(next) =>

@@ -45,6 +45,18 @@ Built for one person to use from a phone. Open source, MIT licensed.
   radius are set before the search; sort, type, currency and "with a website listed"
   narrow the results afterwards, without searching again. Every property type carries
   a plain-English definition, for anyone who has not booked that kind of place before.
+- **Big photos, and fullscreen when you want them.** Every result shows a proper
+  thumbnail; tapping it (or "See all photos") opens the gallery in the page, at up to
+  1600px wide. Press **F**, the Fullscreen button, or double-click the photo to take it
+  full screen — and where the browser refuses the Fullscreen API (it is blocked inside
+  iframes, and older iOS Safari has no support), it fills the viewport with CSS instead.
+- **A price converter.** Any amount, any two of the 32 currencies, on the site's own
+  rates — with the rate's date shown, and one button to redisplay every price on the
+  page in the currency you picked.
+- **"How close is it to…"** under the map: pick the things you care about — train
+  station, bus stop, supermarket, petrol station, town centre, pharmacy, school and
+  more — and it reports the nearest of each, with its name and distance, for the
+  result you are on (or the place you searched).
 - **Prices, optionally**: if you add a price-provider key, each place gets its live
   offers from several booking sources, cheapest total first.
 
@@ -117,7 +129,25 @@ One cascade gotcha worth remembering: `backdrop-filter` **creates a stacking con
 so the suggestion panel inside the bar was painted underneath the panel that followed
 it. The hero carries `position: relative; z-index: 30` to lift the whole group.
 
-## Prices
+## How close is it to…
+
+Under the map, the amenity lookup answers "how far is the nearest station, shop, petrol
+station, town centre…" for whichever result you are on, or for the searched place when
+nothing is selected. It runs only when you press the button, over a 3 km radius, and
+reports the **nearest** of each chosen category — one Overpass query unions every
+category, so ticking ten of them still costs one request.
+
+The radius is deliberately small: the nearest of each is the whole question, and in a
+dense city the bus stops alone would fill any sensible result cap.
+
+Same fallback order as the area search, for the same reason (Overpass rate-limits and
+blocks whole networks, and is regularly down for the browser *and* for our server at
+once): browser Overpass → **Nominatim's category search** (`[railway=station]` inside a
+bounded box, one paced request per category) → `/api/nearby` from our own network. A
+failure says so; an empty list means genuinely nothing within the radius, and the two
+are never confused.
+
+## Prices and the converter
 
 Prices are the one thing a free tier cannot do forever. Amadeus shut down its
 Self-Service hotel APIs on 17 July 2026, so the market is now trial credits:
@@ -193,6 +223,8 @@ browser ──► Photon (type-ahead, CORS *)  ─┐
         │      search, then /api/places    │
         └─────────────────────────────── -┘
                                           └─► /api/redwood ──► Redwood Stays' engine
+                                          └─► /api/nearby  ──► Overpass (amenities) or Nominatim
+                                          └─► /api/rates   ──► ECB + a daily market feed
                                           └─► /api/prices  ──► price provider (server key)
 ```
 
