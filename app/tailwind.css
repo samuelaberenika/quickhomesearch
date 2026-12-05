@@ -1,0 +1,12 @@
+/*
+ * Tailwind for the shadcn-style components under components/ui.
+ *
+ * Theme and utilities only — deliberately NO Preflight. This app's own look lives
+ * in globals.css, written by hand; a reset would quietly rewrite it. If a future
+ * component genuinely needs Preflight, add it scoped, not globally.
+ */
+@import "tailwindcss/theme.css";
+@import "tailwindcss/utilities.css";
+
+@source "../components";
+@source "../app";

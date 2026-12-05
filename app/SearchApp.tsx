@@ -12,12 +12,18 @@ import { distanceKm, formatMiles } from "../lib/distance";
 import { PROVIDERS, PROVIDERS_BY_RATING, type LinkQuery } from "../lib/links";
 import { matchProperty } from "../lib/match";
 import type { PricedProperty, PriceResult } from "../lib/prices";
-import type { Suggestion } from "../lib/suggest";
+import { suggest, type Suggestion } from "../lib/suggest";
 import { enrichRows, type Enrichment } from "../lib/enrich";
 import { osmTile } from "../lib/tiles";
 import MapPanel, { type MapPin } from "./MapPanel";
 import RedwoodSection from "./RedwoodSection";
 import WhereInput from "./WhereInput";
+import { MapPinned } from "lucide-react";
+import {
+  AppleSpotlight,
+  type SpotlightItem,
+  type SpotlightShortcut,
+} from "../components/ui/apple-spotlight";
 
 type Row = Property & { distanceKm: number; pricing?: PricedProperty; tile: string };
 
@@ -30,6 +36,9 @@ const KIND_LABEL: Record<Kind, string> = {
 };
 
 const STORE_KEY = "qhs:last-search";
+
+/** One-tap towns, shown as the spotlight's shortcuts. */
+const SPOTLIGHT_TOWNS = ["London", "Manchester", "Birmingham", "Edinburgh"];
 
 function isoIn(days: number): string {
   const d = new Date();
@@ -73,6 +82,8 @@ export default function SearchApp({
   const [sort, setSort] = useState<"distance" | "name" | "price">("distance");
   const [onlyWithWebsite, setOnlyWithWebsite] = useState(false);
   const [activeId, setActiveId] = useState<string | null>(null);
+  const [spotlightOpen, setSpotlightOpen] = useState(false);
+  const [autoSubmit, setAutoSubmit] = useState(0);
 
   const resultsRef = useRef<HTMLOListElement>(null);
 
@@ -165,7 +176,73 @@ export default function SearchApp({
         setStage(null);
       }
     },
-    [place, radiusKm, kinds, checkIn, checkOut, adults],
+    [place, picked, radiusKm, kinds, checkIn, checkOut, adults],
+  );
+
+  // Cmd/Ctrl+K — or "/" when not already typing — opens the spotlight.
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      const target = event.target as HTMLElement | null;
+      const typing =
+        !!target &&
+        (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable);
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setSpotlightOpen(true);
+      } else if (event.key === "/" && !typing) {
+        event.preventDefault();
+        setSpotlightOpen(true);
+      }
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  // A spotlight pick sets place/picked and asks for one search, once state has settled.
+  useEffect(() => {
+    if (!autoSubmit) return;
+    setAutoSubmit(0);
+    void runSearch();
+  }, [autoSubmit, runSearch]);
+
+  const closeSpotlight = useCallback(() => setSpotlightOpen(false), []);
+
+  const pickFromSpotlight = useCallback((place: Suggestion) => {
+    setPlace(place.short);
+    setPicked(place);
+    setSpotlightOpen(false);
+    setAutoSubmit((n) => n + 1);
+  }, []);
+
+  const chooseSpotlightTown = useCallback((name: string) => {
+    setPlace(name);
+    setPicked(null);
+    setSpotlightOpen(false);
+    setAutoSubmit((n) => n + 1);
+  }, []);
+
+  const spotlightSearch = useCallback(
+    async (query: string): Promise<SpotlightItem[]> => {
+      const found = await suggest(query);
+      return found.map((s) => ({
+        id: s.id,
+        label: s.short,
+        description: s.detail,
+        icon: <MapPinned />,
+        onSelect: () => pickFromSpotlight(s),
+      }));
+    },
+    [pickFromSpotlight],
+  );
+
+  const spotlightShortcuts: SpotlightShortcut[] = useMemo(
+    () =>
+      SPOTLIGHT_TOWNS.map((town) => ({
+        label: town,
+        icon: <MapPinned />,
+        onSelect: () => chooseSpotlightTown(town),
+      })),
+    [chooseSpotlightTown],
   );
 
   const visible = useMemo(() => {
@@ -216,6 +293,14 @@ export default function SearchApp({
           Every hotel, apartment, hostel and cottage around a UK postcode or landmark — then
           jump to the sites that sell them, dates already filled in.
         </p>
+        <button
+          type="button"
+          className="btn-ghost"
+          style={{ marginLeft: "auto" }}
+          onClick={() => setSpotlightOpen(true)}
+        >
+          Spotlight search ⌘K
+        </button>
       </header>
 
       {!passcodeSet && (
@@ -582,6 +667,14 @@ export default function SearchApp({
           </aside>
         </div>
       )}
+
+      <AppleSpotlight
+        isOpen={spotlightOpen}
+        handleClose={closeSpotlight}
+        placeholder="Where to? London, Manchester, Birmingham…"
+        search={spotlightSearch}
+        shortcuts={spotlightShortcuts}
+      />
 
       <RedwoodSection />
 
