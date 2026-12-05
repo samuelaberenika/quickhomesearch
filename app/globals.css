@@ -27,6 +27,15 @@
   --accent-soft: rgba(95, 227, 191, 0.14);
   --warn: #f3bd86;
 
+  /* Money facts, one colour each, the same on every card:
+     deposit = comes back · fee = already in the total · extra = neither. */
+  --deposit: #f0bd86;
+  --deposit-soft: rgba(240, 189, 134, 0.15);
+  --fee: #93c7ff;
+  --fee-soft: rgba(147, 199, 255, 0.14);
+  --extra: #ff9f8c;
+  --extra-soft: rgba(255, 159, 140, 0.14);
+
   --radius: 18px;
   --radius-lg: 26px;
 
@@ -740,8 +749,8 @@ kbd {
   border-radius: var(--radius);
   padding: 16px 18px;
   display: grid;
-  grid-template-columns: 34px 236px minmax(0, 1fr);
-  gap: 16px;
+  grid-template-columns: 34px 300px minmax(0, 1fr);
+  gap: 18px;
   backdrop-filter: blur(14px) saturate(140%);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.1),
@@ -981,34 +990,212 @@ kbd {
   font-variant-numeric: tabular-nums;
 }
 
-.price-block {
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  padding: 10px 12px;
-  margin-bottom: 8px;
+/* ---------- the listing card's detail column ---------- */
+
+.detail {
+  min-width: 0;
 }
 
-.price-line {
+/* Who is selling it, what it scored, where it is. */
+.listing-meta {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-wrap: wrap;
+  font-size: 12.5px;
+  color: var(--ink-faint);
+  margin-top: 7px;
+}
+
+.provider-badge {
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--accent-ink);
+  background: linear-gradient(180deg, var(--accent), var(--accent-deep));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5);
+}
+
+.listing-meta .reviews {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--ink-soft);
+}
+
+.listing-meta .reviews.muted,
+.listing-meta .where {
+  color: var(--ink-faint);
+}
+
+.rating {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-radius: 7px;
+  padding: 2px 8px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- the price block: total first, then its qualifiers ---------- */
+
+.price-block {
+  margin: 12px 0;
+  padding: 13px 15px;
+  border-radius: 14px;
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.028));
+  border: 1px solid var(--line);
+}
+
+.price-headline {
   display: flex;
   align-items: baseline;
-  gap: 6px;
-  margin-bottom: 2px;
+  gap: 10px;
+  flex-wrap: wrap;
 }
 
-.price-line .price {
-  font-size: 17px;
+.price-total {
+  font-size: 30px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.05;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
 }
 
-.price-line .per {
-  font-size: 11.5px;
+.price-total-label {
+  font-size: 12.5px;
+  color: var(--ink-soft);
+}
+
+.price-sub {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 5px;
+  font-size: 13px;
   color: var(--ink-faint);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
 }
 
-.price-block .meta {
+.flags {
+  display: flex;
+  gap: 7px;
+  flex-wrap: wrap;
+  margin-top: 11px;
+}
+
+.flag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  border: 1px solid transparent;
+}
+
+/* One colour per meaning, the same on every card. */
+.flag-deposit {
+  background: var(--deposit-soft);
+  border-color: rgba(240, 189, 134, 0.42);
+  color: var(--deposit);
+}
+
+.flag-fee {
+  background: var(--fee-soft);
+  border-color: rgba(147, 199, 255, 0.4);
+  color: var(--fee);
+}
+
+.flag-extra {
+  background: var(--extra-soft);
+  border-color: rgba(255, 159, 140, 0.4);
+  color: var(--extra);
+}
+
+.flag-good {
+  background: var(--accent-soft);
+  border-color: rgba(95, 227, 191, 0.42);
+  color: var(--accent);
+}
+
+.flag-plain {
+  background: rgba(255, 255, 255, 0.05);
+  border-color: var(--line);
+  color: var(--ink-faint);
+}
+
+/* ---------- what is included, and the room ---------- */
+
+.room-details {
+  margin: 12px 0 14px;
+}
+
+.room-details h4 {
+  margin: 0 0 7px;
+  font-size: 11px;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+  font-weight: 600;
+}
+
+.room-details ul {
+  display: flex;
+  gap: 6px 8px;
+  flex-wrap: wrap;
+  list-style: none;
   margin: 0;
+  padding: 0;
+  font-size: 12.5px;
+  color: var(--ink-soft);
+}
+
+.room-details li {
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--line);
+}
+
+.room-details li.is-good {
+  color: var(--accent);
+  border-color: rgba(95, 227, 191, 0.35);
+  background: var(--accent-soft);
+}
+
+.room-details li.is-refundable {
+  color: var(--deposit);
+  border-color: rgba(240, 189, 134, 0.35);
+  background: var(--deposit-soft);
+}
+
+/* The one action that matters. */
+.btn-book {
+  display: inline-flex;
+  align-items: center;
+  padding: 11px 20px;
+  border-radius: 12px;
+  font-size: 13.5px;
+  font-weight: 700;
+  text-decoration: none;
+  color: var(--accent-ink);
+  background: linear-gradient(180deg, var(--accent), var(--accent-deep));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.55),
+    0 12px 26px -14px rgba(95, 227, 191, 0.8);
+  transition: filter 140ms ease, transform 90ms ease;
+}
+
+.btn-book:hover {
+  filter: brightness(1.06);
+}
+
+.btn-book:active {
+  transform: translateY(1px);
 }
 
 .price {
@@ -1374,12 +1561,36 @@ kbd {
 
 .thumb img {
   width: 100%;
-  height: 166px;
+  height: 200px;
   object-fit: cover;
   border-radius: 12px;
   border: 1px solid var(--line);
   background: rgba(255, 255, 255, 0.04);
   display: block;
+}
+
+/* Cards that always carry a real photograph get a fuller frame. */
+.card-rich .thumb img {
+  height: 250px;
+}
+
+.thumb-open {
+  position: relative;
+  display: block;
+}
+
+.thumb-count {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: rgba(12, 12, 12, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  color: #fff;
+  font-size: 11.5px;
+  font-weight: 600;
+  backdrop-filter: blur(8px);
 }
 
 .thumb img.tile {
@@ -1502,16 +1713,29 @@ kbd {
 }
 
 @media (max-width: 720px) {
-  .card {
+  .card,
+  .card-rich {
     grid-template-columns: 30px minmax(0, 1fr);
   }
 
   .thumb {
-    grid-column: 2 / -1;
+    grid-column: 1 / -1;
+    order: -1;
   }
 
-  .thumb img {
-    height: 220px;
+  .thumb img,
+  .card-rich .thumb img {
+    height: 230px;
+  }
+
+  .pin {
+    position: absolute;
+    margin: 8px;
+    z-index: 2;
+  }
+
+  .card {
+    padding-top: 16px;
   }
 
   .liquid-bar {

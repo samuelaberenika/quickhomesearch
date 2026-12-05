@@ -949,30 +949,70 @@ export default function SearchApp({
                           </>
                         )}
                       </figure>
-                      <div>
+                      <div className="detail">
                         <h3>{row.name}</h3>
-                        <div className="meta">
-                          <span className="tag">{KIND_LABEL[row.kind]}</span>
+
+                        <div className="listing-meta">
+                          <span className="provider-badge">{KIND_LABEL[row.kind]}</span>
+                          {row.pricing?.rating ? (
+                            <span className="reviews">
+                              <span className="rating">{row.pricing.rating.toFixed(1)}/5</span>
+                              {row.pricing.reviews
+                                ? `${row.pricing.reviews.toLocaleString("en-GB")} reviews`
+                                : ""}
+                            </span>
+                          ) : (
+                            <span className="reviews muted">no guest rating yet</span>
+                          )}
+                          <span className="where">
+                            {formatMiles(row.distanceKm)} from centre
+                            {row.address ? ` · ${row.address}` : ""}
+                          </span>
                           {row.stars ? (
                             <span className="stars" title={`${row.stars} stars`}>
                               {"★".repeat(Math.round(row.stars))}
                             </span>
                           ) : null}
-                          <span>{formatMiles(row.distanceKm)} from centre</span>
-                          {row.address && <span>· {row.address}</span>}
                         </div>
 
-                        {row.pricing && (
-                          <div className="meta" style={{ marginBottom: 6 }}>
-                            <span className="price">
-                              £{row.pricing.bestTotal ?? row.pricing.offers[0]?.total ?? "—"}
-                            </span>
-                            <span>best total</span>
-                            {row.pricing.rating && (
-                              <span>· {row.pricing.rating}/5 guest rating</span>
-                            )}
+                        {row.pricing ? (
+                          <div className="price-block">
+                            <div className="price-headline">
+                              <span className="price-total">
+                                £{row.pricing.bestTotal ?? row.pricing.offers[0]?.total ?? "—"}
+                              </span>
+                              <span className="price-total-label">
+                                cheapest total for {nights} night{nights === 1 ? "" : "s"}
+                              </span>
+                            </div>
+                            <div className="price-sub">
+                              {row.pricing.offers[0]?.perNight ? (
+                                <span>from £{row.pricing.offers[0].perNight} per night</span>
+                              ) : null}
+                              {row.pricing.offers.some((o) => o.freeCancellation) ? (
+                                <span className="flag flag-good">free cancellation available</span>
+                              ) : null}
+                            </div>
                           </div>
+                        ) : (
+                          <p className="field-hint">
+                            No live price — the booking links below show what it costs.
+                          </p>
                         )}
+
+                        <div className="room-details">
+                          <h4>About this listing</h4>
+                          <ul>
+                            {row.stars ? (
+                              <li>
+                                {row.stars}-star {KIND_LABEL[row.kind].toLowerCase()}
+                              </li>
+                            ) : null}
+                            <li>Listed on OpenStreetMap</li>
+                            {row.website ? <li className="is-good">Has its own website</li> : null}
+                            {row.phone ? <li>Phone {row.phone}</li> : null}
+                          </ul>
+                        </div>
 
                         <div className="links">
                           {row.pricing?.offers.slice(0, 6).map((offer) => (

@@ -131,6 +131,35 @@ One cascade gotcha worth remembering: `backdrop-filter` **creates a stacking con
 so the suggestion panel inside the bar was painted underneath the panel that followed
 it. The hero carries `position: relative; z-index: 30` to lift the whole group.
 
+## The listing card
+
+Every result — Redwood's flats and the OpenStreetMap places alike — reads in the same
+order, which is the order the questions come in:
+
+1. **The photo**, 300px wide and full-height, with a photo count on it. Tap it for the
+   gallery.
+2. **The name**, then who is selling it (a provider badge), its guest score and review
+   count, and how far it is.
+3. **The price**, and the total comes first: *£429 total for 3 nights*, with the nightly
+   rate and the week underneath as qualifiers.
+4. **The small money facts, colour-coded**, because they are not alike:
+
+   | Colour | Means |
+   | --- | --- |
+   | Amber | A **refundable deposit** — you pay it up front and it comes back |
+   | Blue | A **fee already inside the total** (cleaning) |
+   | Rose | An **extra**, on top of the total and not refundable |
+   | Mint | Something in your favour — a discount, free cancellation, "included" |
+
+5. **What's included** — sleeps, bedrooms, bathrooms, the self-catering note, and the
+   green/amber tags repeating the two facts that matter most: cleaning included, deposit
+   refunded.
+6. **Book direct** as the one filled button, with the gallery link beside it.
+
+The same colours mean the same thing on every card, so the palette is worth learning
+once. Where a price is unknown — an OpenStreetMap place with no price provider
+configured — the card says so plainly rather than showing an empty box.
+
 ## How close is it to…
 
 Under the map, the amenity lookup answers "how far is the nearest station, shop, petrol
