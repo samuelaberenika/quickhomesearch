@@ -85,6 +85,10 @@ export default function WhereInput({ value, onChange, onPick }: Props) {
     } else if (event.key === "Enter" && open && active >= 0) {
       event.preventDefault(); // pick the highlighted place instead of submitting
       choose(items[active]);
+    } else if (event.key === "Enter") {
+      // Submitting: the list must not sit over the results the search is about to show.
+      setOpen(false);
+      setActive(-1);
     } else if (event.key === "Escape") {
       setOpen(false);
       setActive(-1);
@@ -104,6 +108,7 @@ export default function WhereInput({ value, onChange, onPick }: Props) {
         value={value}
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={onKeyDown}
+        onBlur={() => setOpen(false)}
         onFocus={() => {
           // Coming back to a filled field should show suggestions again.
           if (items.length) setOpen(true);
