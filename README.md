@@ -11,27 +11,27 @@ pretends to know more than it does.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/badge/next.js-16.svg?variant=branded&logo=nextdotjs&mode=dark">
-  <img alt="Next.js 16" src="https://shieldcn.dev/badge/next.js-16.svg?variant=branded&logo=nextdotjs&mode=light">
+  <img alt="Next.js 16" src="https://shieldcn.dev/badge/next.js-16.svg?variant=branded&logo=nextdotjs&mode=light" height="24">
 </picture>
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/badge/typescript-5.svg?variant=branded&logo=typescript&mode=dark">
-  <img alt="TypeScript 5" src="https://shieldcn.dev/badge/typescript-5.svg?variant=branded&logo=typescript&mode=light">
+  <img alt="TypeScript 5" src="https://shieldcn.dev/badge/typescript-5.svg?variant=branded&logo=typescript&mode=light" height="24">
 </picture>
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/badge/tests-25%20passing.svg?variant=secondary&logo=nodedotjs&mode=dark">
-  <img alt="25 tests passing" src="https://shieldcn.dev/badge/tests-25%20passing.svg?variant=secondary&logo=nodedotjs&mode=light">
+  <img alt="25 tests passing" src="https://shieldcn.dev/badge/tests-25%20passing.svg?variant=secondary&logo=nodedotjs&mode=light" height="24">
 </picture>
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/badge/data-openstreetmap.svg?variant=secondary&logo=openstreetmap&mode=dark">
-  <img alt="Data: OpenStreetMap" src="https://shieldcn.dev/badge/data-openstreetmap.svg?variant=secondary&logo=openstreetmap&mode=light">
+  <img alt="Data: OpenStreetMap" src="https://shieldcn.dev/badge/data-openstreetmap.svg?variant=secondary&logo=openstreetmap&mode=light" height="24">
 </picture>
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/badge/api%20keys-none.svg?variant=secondary&mode=dark">
-  <img alt="No API keys required" src="https://shieldcn.dev/badge/api%20keys-none.svg?variant=secondary&mode=light">
+  <img alt="No API keys required" src="https://shieldcn.dev/badge/api%20keys-none.svg?variant=secondary&mode=light" height="24">
 </picture>
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/badge/license-MIT.svg?variant=secondary&logo=opensourceinitiative&mode=dark">
-  <img alt="MIT licence" src="https://shieldcn.dev/badge/license-MIT.svg?variant=secondary&logo=opensourceinitiative&mode=light">
+  <img alt="MIT licence" src="https://shieldcn.dev/badge/license-MIT.svg?variant=secondary&logo=opensourceinitiative&mode=light" height="24">
 </picture>
 
 ![The search page — one search box, trip details, results beside a map](docs/screenshot-search.jpg)
