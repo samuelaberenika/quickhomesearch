@@ -36,9 +36,15 @@ Built for one person to use from a phone. Open source, MIT licensed.
 - **A reviews section**: every platform's Trustpilot score, review count and a
   one-line summary of what travellers report about it, best rated first, each linked
   to the actual reviews.
-- **Spotlight search**: press **⌘K / Ctrl+K** (or `/`) for an Apple-style command
-  palette — type a place and it searches as you type, or take one of the city
-  shortcuts. Picking a result fills the Where field and runs the search.
+- **One big search box**: the liquid-glass bar at the top is the site's only search
+  input. It suggests places from the first letter — with coordinates, so picking a
+  suggestion skips the geocode — and runs on Enter or the Search button.
+  **⌘K / Ctrl+K** (or `/`) puts the cursor in it. Four popular towns sit underneath as
+  one-tap chips.
+- **Trip details before, filters after**: dates, adults, rooms, property type and
+  radius are set before the search; sort, type, currency and "with a website listed"
+  narrow the results afterwards, without searching again. Every property type carries
+  a plain-English definition, for anyone who has not booked that kind of place before.
 - **Prices, optionally**: if you add a price-provider key, each place gets its live
   offers from several booking sources, cheapest total first.
 
@@ -82,10 +88,34 @@ is unlayered, and **unlayered rules beat layered ones regardless of specificity*
 app CSS wins ties against a utility class. Give a component an explicit style (or its
 own utility set) where that matters.
 
-`components/ui/apple-spotlight.tsx` is the supplied Apple Spotlight component, kept as
-designed (SVG blob filter, spring opening, hover-revealed shortcuts, animated
-placeholder), made data-driven: results come from a `search()` prop, and an item either
-runs `onSelect()` or opens `link`.
+`components/ui/liquid-search.tsx` is the site's one search box: a plain, always-visible
+input in the page flow with the type-ahead list as a glass panel under it. It replaced
+both the old "Where" field and the Apple Spotlight palette — the palette was a modal
+overlay (it hid the results behind it) and its animated placeholder, driven by
+framer-motion `layoutId` inside `AnimatePresence`, left a ghost line stuck under the
+bar. There is no layout animation in the new one, so nothing can stick.
+
+### The look
+
+Dark **liquid glass** on `#242424`. Liquid Glass is Apple's material from iOS 26: it
+refracts what sits behind it rather than just blurring it, picks up a specular
+highlight along the lit edge, and takes its tint from what passes underneath. What is
+actually reproduced:
+
+- **A real backdrop.** Four fixed colour fields (mint, periwinkle, a warm orange and a
+  violet) sit behind everything, so the glass has something to bend. Clear glass over a
+  flat colour reads as plastic — this is the part most glass UI skips.
+- **The specular rim.** A 1px inset highlight along the top edge (`inset 0 1px 0
+  rgba(255,255,255,.2)`), where the light is, plus a dark inner edge underneath: the
+  two together are what make a surface read as a curved material rather than a border.
+- **A travelling sheen** across the big surfaces on hover, and thin low-tint borders.
+- **Restraint.** Only the chrome that floats above the page is glass — the search bar,
+  the panels, the cards. Text sits on near-opaque surfaces, and the map tiles are
+  inverted (`invert(1) hue-rotate(180deg)`) so they belong to the dark interface.
+
+One cascade gotcha worth remembering: `backdrop-filter` **creates a stacking context**,
+so the suggestion panel inside the bar was painted underneath the panel that followed
+it. The hero carries `position: relative; z-index: 30` to lift the whole group.
 
 ## Prices
 

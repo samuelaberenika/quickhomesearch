@@ -1,18 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { geocode, type Place } from "../lib/geocode";
-import {
-  KINDS,
-  searchArea,
-  type Kind,
-  type Property,
-} from "../lib/overpass";
+import { KINDS, searchArea, type Kind, type Property } from "../lib/overpass";
 import { distanceKm, formatMiles } from "../lib/distance";
 import { PROVIDERS, PROVIDERS_BY_RATING, type LinkQuery } from "../lib/links";
 import { matchProperty } from "../lib/match";
 import type { PricedProperty, PriceResult } from "../lib/prices";
-import { suggest, type Suggestion } from "../lib/suggest";
+import { type Suggestion } from "../lib/suggest";
 import { enrichRows, type Enrichment } from "../lib/enrich";
 import { osmTile } from "../lib/tiles";
 import MapPanel, { type MapPin } from "./MapPanel";
@@ -21,13 +16,7 @@ import PhotoGallery from "./PhotoGallery";
 import { stayPricing, nearbyListings, type RedwoodListing } from "../lib/redwood";
 import { searchAreaNominatim } from "../lib/nominatim";
 import { CURRENCIES } from "../lib/money";
-import WhereInput from "./WhereInput";
-import { MapPinned } from "lucide-react";
-import {
-  AppleSpotlight,
-  type SpotlightItem,
-  type SpotlightShortcut,
-} from "../components/ui/apple-spotlight";
+import LiquidSearch from "../components/ui/liquid-search";
 
 type Row = Property & { distanceKm: number; pricing?: PricedProperty; tile: string };
 
@@ -42,10 +31,22 @@ const KIND_LABEL: Record<Kind, string> = {
   chalet: "Chalet",
 };
 
+/**
+ * Plain-English definitions, for anyone who has not booked this kind of place before.
+ * Shown on each chip as a tooltip and listed in full under the type chips.
+ */
+const KIND_DEFINITION: Record<Kind, string> = {
+  hotel: "A staffed building of individual rooms, usually with a reception, daily housekeeping and often a bar or restaurant. You book a room, not the whole place.",
+  apartment: "A self-contained flat with its own kitchen and living space, often with no reception. Best when you want to cook and settle in for longer.",
+  hostel: "Cheap shared accommodation — usually dormitory beds with shared bathrooms and a shared kitchen, though most hostels also have private rooms.",
+  guest_house: "A private home with a few rooms let to guests, run by the owners. Breakfast is often included and it feels more personal than a hotel.",
+  chalet: "A wooden lodge or holiday home, usually self-catering and often in the countryside. You normally get the whole building.",
+};
+
 const STORE_KEY = "qhs:last-search";
 
-/** One-tap towns, shown as the spotlight's shortcuts. */
-const SPOTLIGHT_TOWNS = ["London", "Manchester", "Birmingham", "Edinburgh"];
+/** One-tap towns, shown under the search bar. */
+const POPULAR_TOWNS = ["London", "Manchester", "Birmingham", "Edinburgh"];
 
 function isoIn(days: number): string {
   const d = new Date();
@@ -58,6 +59,7 @@ type Saved = {
   checkIn: string;
   checkOut: string;
   adults: number;
+  rooms: number;
   radiusKm: number;
 };
 
@@ -72,6 +74,7 @@ export default function SearchApp({
   const [checkIn, setCheckIn] = useState(isoIn(21));
   const [checkOut, setCheckOut] = useState(isoIn(24));
   const [adults, setAdults] = useState(2);
+  const [rooms, setRooms] = useState(1);
   const [radiusKm, setRadiusKm] = useState(5);
   const [kinds, setKinds] = useState<Kind[]>([...KINDS]);
 
@@ -86,10 +89,12 @@ export default function SearchApp({
   const [priceInfo, setPriceInfo] = useState<PriceResult | null>(null);
   const [enrichment, setEnrichment] = useState<Record<string, Enrichment>>({});
 
+  // Post-search filters: they narrow what is already on screen, no new search.
   const [sort, setSort] = useState<"distance" | "name" | "price">("distance");
+  const [kindFilter, setKindFilter] = useState<Kind | "all">("all");
   const [onlyWithWebsite, setOnlyWithWebsite] = useState(false);
+
   const [activeId, setActiveId] = useState<string | null>(null);
-  const [spotlightOpen, setSpotlightOpen] = useState(false);
   const [autoSubmit, setAutoSubmit] = useState(0);
   const [redwood, setRedwood] = useState<RedwoodRow[] | null>(null);
   const [rates, setRates] = useState<Record<string, number>>({});
@@ -107,6 +112,7 @@ export default function SearchApp({
       setCheckIn(saved.checkIn ?? isoIn(21));
       setCheckOut(saved.checkOut ?? isoIn(24));
       setAdults(saved.adults ?? 2);
+      setRooms(saved.rooms ?? 1);
       setRadiusKm(saved.radiusKm ?? 5);
     } catch {
       /* ignore a corrupt entry */
@@ -216,7 +222,14 @@ export default function SearchApp({
 
         localStorage.setItem(
           STORE_KEY,
-          JSON.stringify({ place, checkIn, checkOut, adults, radiusKm } satisfies Saved),
+          JSON.stringify({
+            place,
+            checkIn,
+            checkOut,
+            adults,
+            rooms,
+            radiusKm,
+          } satisfies Saved),
         );
 
         // Prices are optional: a failure here must not sink the results.
@@ -246,77 +259,32 @@ export default function SearchApp({
         setStage(null);
       }
     },
-    [place, picked, radiusKm, kinds, checkIn, checkOut, adults, loadRedwood],
+    [place, picked, radiusKm, kinds, checkIn, checkOut, adults, rooms, loadRedwood],
   );
 
-  // Cmd/Ctrl+K — or "/" when not already typing — opens the spotlight.
-  useEffect(() => {
-    function onKey(event: KeyboardEvent) {
-      const target = event.target as HTMLElement | null;
-      const typing =
-        !!target &&
-        (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable);
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
-        event.preventDefault();
-        setSpotlightOpen(true);
-      } else if (event.key === "/" && !typing) {
-        event.preventDefault();
-        setSpotlightOpen(true);
-      }
-    }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
-
-  // A spotlight pick sets place/picked and asks for one search, once state has settled.
+  // A suggestion pick sets place/picked and asks for one search, once state has settled.
   useEffect(() => {
     if (!autoSubmit) return;
     setAutoSubmit(0);
     void runSearch();
   }, [autoSubmit, runSearch]);
 
-  const closeSpotlight = useCallback(() => setSpotlightOpen(false), []);
-
-  const pickFromSpotlight = useCallback((place: Suggestion) => {
-    setPlace(place.short);
-    setPicked(place);
-    setSpotlightOpen(false);
+  const pickFromSearch = useCallback((suggestion: Suggestion) => {
+    setPlace(suggestion.short);
+    setPicked(suggestion);
     setAutoSubmit((n) => n + 1);
   }, []);
 
-  const chooseSpotlightTown = useCallback((name: string) => {
+  const chooseTown = useCallback((name: string) => {
     setPlace(name);
     setPicked(null);
-    setSpotlightOpen(false);
     setAutoSubmit((n) => n + 1);
   }, []);
 
-  const spotlightSearch = useCallback(
-    async (query: string): Promise<SpotlightItem[]> => {
-      const found = await suggest(query);
-      return found.map((s) => ({
-        id: s.id,
-        label: s.short,
-        description: s.detail,
-        icon: <MapPinned />,
-        onSelect: () => pickFromSpotlight(s),
-      }));
-    },
-    [pickFromSpotlight],
-  );
-
-  const spotlightShortcuts: SpotlightShortcut[] = useMemo(
-    () =>
-      SPOTLIGHT_TOWNS.map((town) => ({
-        label: town,
-        icon: <MapPinned />,
-        onSelect: () => chooseSpotlightTown(town),
-      })),
-    [chooseSpotlightTown],
-  );
-
   const visible = useMemo(() => {
-    const list = (rows ?? []).filter((r) => !onlyWithWebsite || r.website);
+    const list = (rows ?? [])
+      .filter((r) => !onlyWithWebsite || r.website)
+      .filter((r) => kindFilter === "all" || r.kind === kindFilter);
     const sorted = [...list];
     if (sort === "distance") sorted.sort((a, b) => a.distanceKm - b.distanceKm);
     if (sort === "name") sorted.sort((a, b) => a.name.localeCompare(b.name));
@@ -325,7 +293,13 @@ export default function SearchApp({
         (a, b) => (a.pricing?.bestTotal ?? Infinity) - (b.pricing?.bestTotal ?? Infinity),
       );
     return sorted;
-  }, [rows, sort, onlyWithWebsite]);
+  }, [rows, sort, onlyWithWebsite, kindFilter]);
+
+  /** Redwood's flats are apartments, so a type filter has to apply to them too. */
+  const visibleRedwood = useMemo(
+    () => (kindFilter === "all" || kindFilter === "apartment" ? (redwood ?? []) : []),
+    [redwood, kindFilter],
+  );
 
   const nights = Math.max(
     1,
@@ -344,7 +318,7 @@ export default function SearchApp({
       distanceKm: row.distanceKm,
       row,
     }));
-    const rw = (redwood ?? []).map((entry) => ({
+    const rw = visibleRedwood.map((entry) => ({
       kind: "redwood" as const,
       id: `rw-${entry.listing.id}`,
       name: entry.listing.name,
@@ -355,23 +329,23 @@ export default function SearchApp({
     if (sort === "name") all.sort((a, b) => a.name.localeCompare(b.name));
     else all.sort((a, b) => a.distanceKm - b.distanceKm);
     return all;
-  }, [visible, redwood, sort]);
+  }, [visible, visibleRedwood, sort]);
 
   const pins: MapPin[] = useMemo(
     () => [
       ...visible.map((r) => ({ id: r.id, lat: r.lat, lon: r.lon, label: r.name })),
-      ...(redwood ?? []).map((e) => ({
+      ...visibleRedwood.map((e) => ({
         id: `rw-${e.listing.id}`,
         lat: e.listing.lat as number,
         lon: e.listing.lng as number,
         label: e.listing.name,
       })),
     ],
-    [visible, redwood],
+    [visible, visibleRedwood],
   );
 
   const linkQuery: LinkQuery | null = place.trim()
-    ? { place: place.trim(), city: picked?.city, checkIn, checkOut, adults }
+    ? { place: place.trim(), city: picked?.city, checkIn, checkOut, adults, rooms }
     : null;
 
   const bestValue = useMemo(() => {
@@ -401,14 +375,6 @@ export default function SearchApp({
           Every hotel, apartment, hostel and cottage around a UK postcode or landmark — then
           jump to the sites that sell them, dates already filled in.
         </p>
-        <button
-          type="button"
-          className="btn-ghost"
-          style={{ marginLeft: "auto" }}
-          onClick={() => setSpotlightOpen(true)}
-        >
-          Spotlight search ⌘K
-        </button>
       </header>
 
       {!passcodeSet && (
@@ -418,102 +384,130 @@ export default function SearchApp({
         </p>
       )}
 
-      <form className="search-panel" onSubmit={runSearch}>
-        <div className="search-grid">
-          <WhereInput
-            value={place}
-            onChange={(next) => {
-              setPlace(next);
-              setPicked(null);
-            }}
-            onPick={setPicked}
-          />
-          <div className="field">
-            <label htmlFor="checkin">Check in</label>
-            <input
-              id="checkin"
-              type="date"
-              value={checkIn}
-              min={isoIn(0)}
-              onChange={(e) => setCheckIn(e.target.value)}
-              required
-            />
+      <form onSubmit={runSearch}>
+        <LiquidSearch
+          value={place}
+          onChange={(next) => {
+            setPlace(next);
+            setPicked(null);
+          }}
+          onPick={pickFromSearch}
+          busy={busy}
+          towns={POPULAR_TOWNS}
+          onTown={chooseTown}
+        />
+
+        <section className="trip" aria-labelledby="trip-heading">
+          <div className="trip-head">
+            <h2 id="trip-heading">Trip details</h2>
+            <p className="field-hint">
+              These set the dates and guests on the booking sites you jump to.
+            </p>
           </div>
-          <div className="field">
-            <label htmlFor="checkout">Check out</label>
-            <input
-              id="checkout"
-              type="date"
-              value={checkOut}
-              min={checkIn}
-              onChange={(e) => setCheckOut(e.target.value)}
-              required
-            />
+
+          <div className="trip-grid">
+            <div className="field">
+              <label htmlFor="checkin">Check in</label>
+              <input
+                id="checkin"
+                type="date"
+                value={checkIn}
+                min={isoIn(0)}
+                onChange={(e) => setCheckIn(e.target.value)}
+                required
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="checkout">Check out</label>
+              <input
+                id="checkout"
+                type="date"
+                value={checkOut}
+                min={checkIn}
+                onChange={(e) => setCheckOut(e.target.value)}
+                required
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="adults">Adults</label>
+              <select id="adults" value={adults} onChange={(e) => setAdults(Number(e.target.value))}>
+                {[1, 2, 3, 4, 5, 6, 8, 10].map((n) => (
+                  <option key={n} value={n}>
+                    {n}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="field">
+              <label htmlFor="rooms">Rooms</label>
+              <select id="rooms" value={rooms} onChange={(e) => setRooms(Number(e.target.value))}>
+                {[1, 2, 3, 4, 5].map((n) => (
+                  <option key={n} value={n}>
+                    {n}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
-          <div className="field">
-            <label htmlFor="adults">Adults</label>
-            <select
-              id="adults"
-              value={adults}
-              onChange={(e) => setAdults(Number(e.target.value))}
-            >
-              {[1, 2, 3, 4, 5, 6, 8, 10].map((n) => (
-                <option key={n} value={n}>
-                  {n}
-                </option>
+
+          <div className="controls">
+            <div className="chips" role="group" aria-label="Property types">
+              {KINDS.map((kind) => {
+                const on = kinds.includes(kind);
+                return (
+                  <button
+                    key={kind}
+                    type="button"
+                    className="chip"
+                    aria-pressed={on}
+                    title={KIND_DEFINITION[kind]}
+                    onClick={() =>
+                      setKinds((current) =>
+                        current.includes(kind)
+                          ? current.filter((k) => k !== kind)
+                          : [...current, kind],
+                      )
+                    }
+                  >
+                    {KIND_LABEL[kind]}
+                  </button>
+                );
+              })}
+            </div>
+
+            <label className="radius">
+              Within
+              <input
+                type="range"
+                min={1}
+                max={20}
+                step={1}
+                value={radiusKm}
+                onChange={(e) => setRadiusKm(Number(e.target.value))}
+                aria-label="Search radius in kilometres"
+              />
+              <strong>{radiusKm} km</strong>
+            </label>
+          </div>
+
+          <details className="type-defs">
+            <summary>What do these property types mean?</summary>
+            <dl>
+              {KINDS.map((kind) => (
+                <Fragment key={kind}>
+                  <dt>{KIND_LABEL[kind]}</dt>
+                  <dd>{KIND_DEFINITION[kind]}</dd>
+                </Fragment>
               ))}
-            </select>
-          </div>
-        </div>
+            </dl>
+          </details>
 
-        <div className="controls">
-          <div className="chips" role="group" aria-label="Property types">
-            {KINDS.map((kind) => {
-              const on = kinds.includes(kind);
-              return (
-                <button
-                  key={kind}
-                  type="button"
-                  className="chip"
-                  aria-pressed={on}
-                  onClick={() =>
-                    setKinds((current) =>
-                      current.includes(kind)
-                        ? current.filter((k) => k !== kind)
-                        : [...current, kind],
-                    )
-                  }
-                >
-                  {KIND_LABEL[kind]}
-                </button>
-              );
-            })}
-          </div>
-
-          <label className="radius">
-            Within
-            <input
-              type="range"
-              min={1}
-              max={20}
-              step={1}
-              value={radiusKm}
-              onChange={(e) => setRadiusKm(Number(e.target.value))}
-              aria-label="Search radius in kilometres"
-            />
-            <strong>{radiusKm} km</strong>
-          </label>
-
-          <button className="btn" type="submit" disabled={busy}>
-            {busy ? "Searching…" : "Search"}
-          </button>
-        </div>
-
-        {busy && stage && (
-          <p className="field-hint" role="status" style={{ marginTop: 10 }}>
-            {stage}
-          </p>
-        )}
+          {busy && stage && (
+            <p className="field-hint" role="status" style={{ marginTop: 12 }}>
+              {stage}
+            </p>
+          )}
+        </section>
       </form>
 
       {error && (
@@ -531,7 +525,9 @@ export default function SearchApp({
                 {centre?.short ?? place}
               </h2>
               <span className="sub">
-                {radiusLabel(radiusKm)} radius · OpenStreetMap + Redwood Stays
+                {radiusLabel(radiusKm)} radius · {nights} night{nights === 1 ? "" : "s"} ·{" "}
+                {adults} adult{adults === 1 ? "" : "s"}
+                {rooms > 1 ? ` · ${rooms} rooms` : ""}
               </span>
             </div>
 
@@ -592,15 +588,26 @@ export default function SearchApp({
             <div className="filters">
               <label>
                 Sort{" "}
-                <select
-                  value={sort}
-                  onChange={(e) => setSort(e.target.value as typeof sort)}
-                >
+                <select value={sort} onChange={(e) => setSort(e.target.value as typeof sort)}>
                   <option value="distance">Nearest first</option>
                   <option value="name">Name A–Z</option>
                   <option value="price" disabled={!pricesEnabled}>
                     Cheapest first
                   </option>
+                </select>
+              </label>
+              <label>
+                Show{" "}
+                <select
+                  value={kindFilter}
+                  onChange={(e) => setKindFilter(e.target.value as Kind | "all")}
+                >
+                  <option value="all">All types</option>
+                  {KINDS.map((kind) => (
+                    <option key={kind} value={kind}>
+                      {KIND_LABEL[kind]}s
+                    </option>
+                  ))}
                 </select>
               </label>
               <label>
@@ -653,145 +660,154 @@ export default function SearchApp({
                   }
                   const row = item.row;
                   return (
-                  <li
-                    key={row.id}
-                    data-row={row.id}
-                    className={`card${row.id === activeId ? " is-active" : ""}`}
-                    onMouseEnter={() => setActiveId(row.id)}
-                  >
-                    <div className="pin" aria-hidden="true">
-                      {index + 1}
-                    </div>
-                    <figure className="thumb">
-                      {thumbOf(row) ? (
-                        <>
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img
-                            src={thumbOf(row)!.url}
-                            alt={`Photo of ${row.name}`}
-                            loading="lazy"
-                          />
-                          <figcaption>
-                            <a
-                              href={thumbOf(row)!.pageUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                            >
-                              {thumbOf(row)!.source}
-                            </a>{" "}
-                            · {thumbOf(row)!.licence} · {thumbOf(row)!.author.slice(0, 40)}
-                          </figcaption>
-                        </>
-                      ) : (
-                        <>
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img src={row.tile} alt="" loading="lazy" className="tile" />
-                          <figcaption>Map tile · no licensed photo yet</figcaption>
-                        </>
-                      )}
-                    </figure>
-                    <div>
-                      <h3>{row.name}</h3>
-                      <div className="meta">
-                        <span className="tag">{KIND_LABEL[row.kind]}</span>
-                        {row.stars ? (
-                          <span className="stars" title={`${row.stars} stars`}>
-                            {"★".repeat(Math.round(row.stars))}
-                          </span>
-                        ) : null}
-                        <span>{formatMiles(row.distanceKm)} from centre</span>
-                        {row.address && <span>· {row.address}</span>}
+                    <li
+                      key={row.id}
+                      data-row={row.id}
+                      className={`card${row.id === activeId ? " is-active" : ""}`}
+                      onMouseEnter={() => setActiveId(row.id)}
+                    >
+                      <div className="pin" aria-hidden="true">
+                        {index + 1}
                       </div>
-
-                      {row.pricing && (
-                        <div className="meta" style={{ marginBottom: 6 }}>
-                          <span className="price">
-                            £{row.pricing.bestTotal ?? row.pricing.offers[0]?.total ?? "—"}
-                          </span>
-                          <span>best total</span>
-                          {row.pricing.rating && <span>· {row.pricing.rating}/5 guest rating</span>}
+                      <figure className="thumb">
+                        {thumbOf(row) ? (
+                          <>
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={thumbOf(row)!.url}
+                              alt={`Photo of ${row.name}`}
+                              loading="lazy"
+                            />
+                            <figcaption>
+                              <a
+                                href={thumbOf(row)!.pageUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                              >
+                                {thumbOf(row)!.source}
+                              </a>{" "}
+                              · {thumbOf(row)!.licence} · {thumbOf(row)!.author.slice(0, 40)}
+                            </figcaption>
+                          </>
+                        ) : (
+                          <>
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img src={row.tile} alt="" loading="lazy" className="tile" />
+                            <figcaption>Map tile · no licensed photo yet</figcaption>
+                          </>
+                        )}
+                      </figure>
+                      <div>
+                        <h3>{row.name}</h3>
+                        <div className="meta">
+                          <span className="tag">{KIND_LABEL[row.kind]}</span>
+                          {row.stars ? (
+                            <span className="stars" title={`${row.stars} stars`}>
+                              {"★".repeat(Math.round(row.stars))}
+                            </span>
+                          ) : null}
+                          <span>{formatMiles(row.distanceKm)} from centre</span>
+                          {row.address && <span>· {row.address}</span>}
                         </div>
-                      )}
 
-                      <div className="links">
-                        {row.pricing?.offers.slice(0, 6).map((offer) => (
-                          <a
-                            key={`${offer.source}-${offer.link}`}
-                            className="link-pill"
-                            href={offer.link}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                          >
-                            {offer.source}
-                            {offer.total ? ` · £${offer.total}` : offer.perNight ? ` · £${offer.perNight}/night` : ""}
-                            {offer.freeCancellation ? " · free cancel" : ""}
-                          </a>
-                        ))}
-                        {row.website && (
-                          <a
-                            className="link-pill"
-                            href={row.website}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                          >
-                            Property website
-                          </a>
+                        {row.pricing && (
+                          <div className="meta" style={{ marginBottom: 6 }}>
+                            <span className="price">
+                              £{row.pricing.bestTotal ?? row.pricing.offers[0]?.total ?? "—"}
+                            </span>
+                            <span>best total</span>
+                            {row.pricing.rating && (
+                              <span>· {row.pricing.rating}/5 guest rating</span>
+                            )}
+                          </div>
                         )}
-                        {row.phone && (
-                          <a className="link-pill" href={`tel:${row.phone.replace(/\s/g, "")}`}>
-                            {row.phone}
-                          </a>
-                        )}
+
+                        <div className="links">
+                          {row.pricing?.offers.slice(0, 6).map((offer) => (
+                            <a
+                              key={`${offer.source}-${offer.link}`}
+                              className="link-pill"
+                              href={offer.link}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                            >
+                              {offer.source}
+                              {offer.total
+                                ? ` · £${offer.total}`
+                                : offer.perNight
+                                  ? ` · £${offer.perNight}/night`
+                                  : ""}
+                              {offer.freeCancellation ? " · free cancel" : ""}
+                            </a>
+                          ))}
+                          {row.website && (
+                            <a
+                              className="link-pill"
+                              href={row.website}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                            >
+                              Property website
+                            </a>
+                          )}
+                          {row.phone && (
+                            <a
+                              className="link-pill"
+                              href={`tel:${row.phone.replace(/\s/g, "")}`}
+                            >
+                              {row.phone}
+                            </a>
+                          )}
+                        </div>
+
+                        <details className="facts">
+                          <summary>Everything we know</summary>
+                          {enrichment[row.id]?.wikidata?.description && (
+                            <p className="blurb">{enrichment[row.id]?.wikidata?.description}</p>
+                          )}
+                          <dl>
+                            {Object.entries(row.tags)
+                              .sort(([a], [b]) => a.localeCompare(b))
+                              .map(([key, value]) => (
+                                <div key={key}>
+                                  <dt>{key}</dt>
+                                  <dd>{value}</dd>
+                                </div>
+                              ))}
+                          </dl>
+                          <p className="meta">
+                            <a
+                              className="link-pill"
+                              href={row.osmUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                            >
+                              OpenStreetMap record
+                            </a>
+                            {row.tags.wikidata && (
+                              <a
+                                className="link-pill"
+                                href={`https://www.wikidata.org/wiki/${row.tags.wikidata}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                              >
+                                Wikidata
+                              </a>
+                            )}
+                            {enrichment[row.id]?.wikidata?.website && (
+                              <a
+                                className="link-pill"
+                                href={enrichment[row.id]?.wikidata?.website}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                              >
+                                Official site
+                              </a>
+                            )}
+                          </p>
+                        </details>
                       </div>
-
-                      <details className="facts">
-                        <summary>Everything we know</summary>
-                        {enrichment[row.id]?.wikidata?.description && (
-                          <p className="blurb">{enrichment[row.id]?.wikidata?.description}</p>
-                        )}
-                        <dl>
-                          {Object.entries(row.tags)
-                            .sort(([a], [b]) => a.localeCompare(b))
-                            .map(([key, value]) => (
-                              <div key={key}>
-                                <dt>{key}</dt>
-                                <dd>{value}</dd>
-                              </div>
-                            ))}
-                        </dl>
-                        <p className="meta">
-                          <a
-                            className="link-pill"
-                            href={row.osmUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                          >
-                            OpenStreetMap record
-                          </a>
-                          {row.tags.wikidata && (
-                            <a
-                              className="link-pill"
-                              href={`https://www.wikidata.org/wiki/${row.tags.wikidata}`}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                            >
-                              Wikidata
-                            </a>
-                          )}
-                          {enrichment[row.id]?.wikidata?.website && (
-                            <a
-                              className="link-pill"
-                              href={enrichment[row.id]?.wikidata?.website}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                            >
-                              Official site
-                            </a>
-                          )}
-                        </p>
-                      </details>
-                    </div>
-                  </li>
+                    </li>
                   );
                 })}
               </ol>
@@ -808,14 +824,6 @@ export default function SearchApp({
           </aside>
         </div>
       )}
-
-      <AppleSpotlight
-        isOpen={spotlightOpen}
-        handleClose={closeSpotlight}
-        placeholder="Where to? London, Manchester, Birmingham…"
-        search={spotlightSearch}
-        shortcuts={spotlightShortcuts}
-      />
 
       {gallery && (
         <PhotoGallery
@@ -869,7 +877,10 @@ export default function SearchApp({
           Property data © OpenStreetMap contributors (ODbL). Prices are indicative and come from
           third-party search results — always confirm on the booking site.
         </span>
-        <span>Links open the site&rsquo;s own search with your dates applied.</span>
+        <span>
+          Links open the site&rsquo;s own search with your dates applied. Room count is passed to
+          Booking.com only — the others set it on their own page.
+        </span>
       </footer>
     </>
   );

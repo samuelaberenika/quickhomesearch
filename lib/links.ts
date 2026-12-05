@@ -9,6 +9,11 @@ export type LinkQuery = {
   checkIn: string;
   checkOut: string;
   adults: number;
+  /**
+   * Rooms. Only some providers' URLs carry it — Booking.com's `no_rooms` does,
+   * and it is the only one verified — so it is optional and each builder decides.
+   */
+  rooms?: number;
 };
 
 /**
@@ -99,7 +104,7 @@ export const PROVIDERS: Provider[] = [
     build: (q) =>
       `https://www.booking.com/searchresults.html?ss=${enc(q.place)}` +
       `&checkin=${q.checkIn}&checkout=${q.checkOut}&group_adults=${q.adults}` +
-      `&no_rooms=1&group_children=0&selected_currency=GBP`,
+      `&no_rooms=${q.rooms ?? 1}&group_children=0&selected_currency=GBP`,
   },
   {
     id: "expedia",
