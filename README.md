@@ -10,8 +10,9 @@ Built for one person to use from a phone. Open source, MIT licensed.
 - **Finds every place in the area** from OpenStreetMap: hotels, apartments, hostels,
   guest houses and chalets, with distance from your search point, address, phone and
   the property's own website when OSM has them. No API key, no cost.
-- **Suggests places as you type** — "Plym" offers Plymouth, Plym Bridge, Plymtree…
-  Arrow keys move, Enter picks, and picking skips the coordinate lookup. The list is
+- **Suggests places as you type — from the first letter.** Type "L" and London,
+  Leeds, Leicester, Liverpool… appear; arrow keys move, Enter picks, and picking a
+  suggestion also tells the booking links which town to search. The list is
   restricted to the UK.
 - **Photos where a free licence exists.** Wikimedia Commons images that actually name
   the property, with the licence and photographer shown. Everything else gets a map
@@ -24,8 +25,11 @@ Built for one person to use from a phone. Open source, MIT licensed.
   town, capacity and their direct booking link, credited and linked back.
 - **Shows them on a map** (Leaflet + OpenStreetMap tiles) beside the list, numbered
   to match.
-- **One tap to each booking site** with the area — and the dates where the site
-  accepts them (see *Link honesty* below).
+- **One tap to each of 13 booking sites** with the area — and the dates where the
+  site accepts them (see *Link honesty* below): Airbnb, Vrbo, Booking.com, Expedia,
+  HomeToGo, Plum Guide, Agoda Homes, Whimstay, Homestay.com, cottages.com, Hoseasons,
+  Sykes and holidaycottages.co.uk. Every link carries the site's **Trustpilot score
+  and review count**, one tap from the reviews themselves.
 - **Prices, optionally**: if you add a price-provider key, each place gets its live
   offers from several booking sources, cheapest total first.
 
@@ -72,17 +76,29 @@ credits.
 
 ## Link honesty
 
-Every link was opened in a real browser and checked (4 Dec 2026). `prefill` in
+Every link was opened in a real browser and checked (4–5 Dec 2026). `prefill` in
 `lib/links.ts` records what actually happens:
 
 | Site | Behaviour |
 |---|---|
-| Airbnb | **Dates applied** — opened showing "25–28 Dec". |
-| Expedia | Area + dates in the URL. Its pages block datacentre IPs, so the parameters are per its documentation, not confirmed from this host. |
+| Airbnb, Vrbo, HomeToGo | **Dates applied** — each opened showing our arrival and departure ("Fri 12 Mar – Mon 15 Mar"). |
 | Booking.com | Opens the right area search (title confirms the place). It ignores `checkin`/`checkout` in the URL, so confirm the dates there. |
+| Expedia | Area + dates in the URL. Its pages block datacentre IPs, so the parameters are per its documentation, not confirmed from this host. |
 | cottages.com, Hoseasons | Same platform (Awaze). Both parse `nights` and party size; the arrival date did not stick. |
-| Sykes Cottages | Strips query parameters — opens its plain search page. |
-| holidaycottages.co.uk | Same, plain listing page. |
+| Plum Guide | Opens on the place (`?location=`); no date parameters, so set the dates there. |
+| Agoda Homes | Opens the city page (`/city/<town>-gb.html`). Agoda's free-text search redirects to the homepage, so the city page is the reliable target. |
+| Whimstay | Opens the city page (`/vacation-rentals/<Town>`). Mostly North American inventory — UK coverage is thinner than the rest. |
+| Homestay.com | Opens the city page (`/united-kingdom/<town>`). Hosted stays (room in a host's home, breakfast included), so a different, smaller choice. |
+| Sykes Cottages, holidaycottages.co.uk | Strip query parameters — open the plain search page. |
+
+**Town, not postcode.** HomeToGo, Agoda, Homestay and Whimstay put the place in the
+URL path, not a query string, so they need a town ("Plymouth"), not "Plymouth Hoe,
+PL1 2PA". Picking a suggestion from the type-ahead carries the town through; a bare
+postcode will not resolve on those four.
+
+**Reviews.** Each link wears the site's Trustpilot score and review count (read
+5 Dec 2026), linking to the reviews themselves. It is a signal about the *company*
+you are about to book with — not reviews of the particular property.
 
 The UI marks links that do apply your dates with **✓ dates** and says the rest open
 on the right area. Nothing here pretends to have filled in dates it has not.
@@ -93,9 +109,14 @@ on the right area. Nothing here pretends to have filled in dates it has not.
 npm test
 ```
 
-Six checks covering distance maths, the Overpass query builder (property types must
-be alternatives, never conditions on the same element — that bug returned zero
-results), record de-duplication and merging, and the deep-link contract.
+Sixteen checks covering distance maths, the Overpass query builder (property types
+must be alternatives, never conditions on the same element — that bug returned zero
+results), record de-duplication and merging, place suggestions, map tiles, the
+Redwood parser and its Wix image down-sizing, Commons photo name-matching, price
+matching, and the deep-link contract (every provider https, a valid prefill level,
+a Trustpilot score and review link, the place kept, and the dates kept where the
+site promised them; the four city-page providers must search by town, not the raw
+query).
 
 ## How it works
 

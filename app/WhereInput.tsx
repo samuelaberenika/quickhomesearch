@@ -10,8 +10,10 @@ type Props = {
 };
 
 /**
- * Nominatim's policy is a maximum of one request per second: the delay, the
- * abort and the "one in flight" rule below keep typing inside that.
+ * Photon is a free, key-less service with no published rate limit, but we keep
+ * the debounce, the abort and the "one in flight" rule so a fast typist does
+ * not fire a request per keystroke. The list starts from the very first letter,
+ * which is why the delay is short.
  */
 export default function WhereInput({ value, onChange, onPick }: Props) {
   const [items, setItems] = useState<Suggestion[]>([]);
@@ -45,13 +47,13 @@ export default function WhereInput({ value, onChange, onPick }: Props) {
       return;
     }
     const q = value.trim();
-    if (q.length < 3) {
+    if (q.length < 1) {
       setItems([]);
       setOpen(false);
       return;
     }
     setBusy(true);
-    const timer = window.setTimeout(() => void runSuggest(q), 650);
+    const timer = window.setTimeout(() => void runSuggest(q), 300);
     return () => window.clearTimeout(timer);
   }, [value, runSuggest]);
 
@@ -105,9 +107,9 @@ export default function WhereInput({ value, onChange, onPick }: Props) {
         onFocus={() => {
           // Coming back to a filled field should show suggestions again.
           if (items.length) setOpen(true);
-          else if (value.trim().length >= 3) void runSuggest(value.trim());
+          else if (value.trim().length >= 1) void runSuggest(value.trim());
         }}
-        placeholder="Plymouth Hoe, PL1 2PA, Exeter…"
+        placeholder="London, Manchester, Birmingham…"
         autoComplete="off"
         spellCheck={false}
         required

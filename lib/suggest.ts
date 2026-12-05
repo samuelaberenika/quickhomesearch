@@ -4,6 +4,8 @@ export type Suggestion = {
   detail: string;
   lat: number;
   lon: number;
+  /** The town, when Photon gives one — city-page providers search on this. */
+  city?: string;
 };
 
 /** west,south,east,north — keeps suggestions inside the UK, which is the scope. */
@@ -83,6 +85,7 @@ export function toSuggestions(features: PhotonFeature[]): Suggestion[] {
       detail,
       lat,
       lon,
+      city: p.city?.trim() || undefined,
     });
   }
   return out;

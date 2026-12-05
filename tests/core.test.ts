@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { distanceKm, formatMiles } from "../lib/distance.ts";
-import { PROVIDERS, fallbackSearch } from "../lib/links.ts";
+import { PROVIDERS, fallbackSearch, providerById } from "../lib/links.ts";
 import { buildQuery, normalise } from "../lib/overpass.ts";
 import { matchProperty } from "../lib/match.ts";
 import { toSuggestions } from "../lib/suggest.ts";
@@ -25,26 +25,48 @@ test("distance is sane", () => {
 });
 
 test("each provider link matches its advertised prefill level", () => {
-  const q = { place: "Plymouth Hoe", checkIn: "2027-03-12", checkOut: "2027-03-15", adults: 2 };
+  const q = {
+    place: "Plymouth Hoe",
+    city: "Plymouth",
+    checkIn: "2027-03-12",
+    checkOut: "2027-03-15",
+    adults: 2,
+  };
   for (const p of PROVIDERS) {
     const url = p.build(q);
     assert.match(url, /^https:\/\//, `${p.id} must be https`);
     assert.ok(["dates", "place", "none"].includes(p.prefill), `${p.id} bad prefill`);
     assert.ok(p.trustpilot > 0, `${p.id} needs a Trustpilot score`);
-    assert.ok(
-      decodeURIComponent(url).includes("Plymouth Hoe"),
-      `${p.id} lost the place: ${url}`,
+    assert.ok(p.reviews.count > 0, `${p.id} needs a review count`);
+    assert.match(
+      p.reviews.url,
+      /^https:\/\/uk\.trustpilot\.com\/review\//,
+      `${p.id} needs a Trustpilot link to read the reviews`,
     );
-    if (p.prefill !== "none") {
-      assert.ok(url.includes("2027-03-12"), `${p.id} promised dates but dropped check-in`);
-    }
+    assert.match(decodeURIComponent(url).toLowerCase(), /plymouth/, `${p.id} lost the place: ${url}`);
     if (p.prefill === "dates") {
+      assert.ok(url.includes("2027-03-12"), `${p.id} promised dates but dropped check-in`);
       // Sites that take arrival + nights imply the out-date rather than carrying it.
       assert.ok(
         url.includes("2027-03-15") || /[?&](nights|duration)=3\b/.test(url),
         `${p.id} lost the length of stay: ${url}`,
       );
     }
+  }
+});
+
+test("city-page providers search by town, not the raw query", () => {
+  const q = {
+    place: "Plymouth Hoe, PL1 2PA",
+    city: "Plymouth",
+    checkIn: "2027-03-12",
+    checkOut: "2027-03-15",
+    adults: 2,
+  };
+  for (const id of ["hometogo", "agoda", "homestay", "whimstay"]) {
+    const url = providerById(id)!.build(q).toLowerCase();
+    assert.match(url, /plymouth/, `${id} lost the town`);
+    assert.ok(!url.includes("pl1"), `${id} leaked the postcode into the slug: ${url}`);
   }
 });
 

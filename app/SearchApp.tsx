@@ -186,7 +186,7 @@ export default function SearchApp({
   );
 
   const linkQuery: LinkQuery | null = place.trim()
-    ? { place: place.trim(), checkIn, checkOut, adults }
+    ? { place: place.trim(), city: picked?.city, checkIn, checkOut, adults }
     : null;
 
   const bestValue = useMemo(() => {
@@ -346,33 +346,43 @@ export default function SearchApp({
               <>
                 <div className="links" style={{ marginBottom: 6 }}>
                   {PROVIDERS.map((p) => (
-                    <a
-                      key={p.id}
-                      className="link-pill"
-                      href={p.build(linkQuery)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      title={
-                        p.prefill === "dates"
-                          ? `Opens ${p.label} with your dates applied. Trustpilot ${p.trustpilot}/5.`
-                          : p.prefill === "place"
-                            ? `Opens ${p.label} searching this area — check the dates. Trustpilot ${p.trustpilot}/5.`
-                            : `Opens the ${p.label} search page — enter the place and dates. Trustpilot ${p.trustpilot}/5.`
-                      }
-                    >
-                      {p.label}
-                      <span className="tp">{p.trustpilot.toFixed(1)}★</span>
-                      {p.prefill === "dates" && (
-                        <span className="tp" title="Dates pre-filled">
-                          ✓ dates
-                        </span>
-                      )}
-                    </a>
+                    <span key={p.id} className="provider-link">
+                      <a
+                        className="link-pill"
+                        href={p.build(linkQuery)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title={
+                          p.prefill === "dates"
+                            ? `Opens ${p.label} with your dates applied.`
+                            : p.prefill === "place"
+                              ? `Opens ${p.label} searching this area — check the dates.`
+                              : `Opens the ${p.label} search page — enter the place and dates.`
+                        }
+                      >
+                        {p.label}
+                        {p.prefill === "dates" && (
+                          <span className="tp" title="Dates pre-filled">
+                            ✓ dates
+                          </span>
+                        )}
+                      </a>
+                      <a
+                        className="tp-badge"
+                        href={p.reviews.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title={`Trustpilot ${p.trustpilot}/5 from ${p.reviews.count.toLocaleString("en-GB")} reviews — read them`}
+                      >
+                        {p.trustpilot.toFixed(1)}★ {reviewsLabel(p.reviews.count)}
+                      </a>
+                    </span>
                   ))}
                 </div>
                 <p className="field-hint" style={{ marginBottom: 14 }}>
                   ✓ dates = opens with your check-in and check-out already set. The others open
-                  on the right area; confirm the dates there.
+                  on the right area; confirm the dates there. The ★ figure is the site&rsquo;s
+                  Trustpilot score and review count (read 5 Dec 2026) — tap it to read the reviews.
                 </p>
               </>
             )}
@@ -588,4 +598,11 @@ export default function SearchApp({
 
 function radiusLabel(km: number): string {
   return `${km} km / ${Math.round(km * 0.621371)} mi`;
+}
+
+/** 140,389 → "140k", 1689 → "1.7k", 594 → "594". */
+function reviewsLabel(n: number): string {
+  if (n < 1000) return `${n}`;
+  const k = n / 1000;
+  return `${k >= 10 ? Math.round(k) : Math.round(k * 10) / 10}k`;
 }
