@@ -127,6 +127,28 @@ actually reproduced:
   the panels, the cards. Text sits on near-opaque surfaces, and the map tiles are
   inverted (`invert(1) hue-rotate(180deg)`) so they belong to the dark interface.
 
+### Colour
+
+The palette is **generated, not hand-picked** — `tools/palette.py` (python3, no
+dependencies) builds it in **OKLCH** from the graphite base and prints the contrast of
+every value against the surface it will sit on.
+
+- **Neutrals** are one graphite ramp built at the base's own hue (`#242424` is H=90) with
+  near-zero chroma, so nothing reads as a tinted grey. `--ink` at 12.65:1 and
+  `--ink-faint` at 4.27:1 — the floor for small text.
+- **Semantics share a lightness and chroma** (L=0.845, C=0.130), so no colour shouts
+  louder than another: only the hue carries meaning, and the hues sit at least 55° apart.
+  Mint = in your favour · amber = money that comes back, and attention · azure = a fixed
+  cost inside the total, and information · coral = charged on top · violet = where you are.
+- **Violet is why the active card changed**: "where you are" is a different statement from
+  "in your favour", and on a card covered in mint facts the two must not be confused. The
+  selected card and the selected map pin are violet; the brand mint means positive.
+- **The price total is the brightest neutral, not a colour.** Size and weight carry it,
+  which leaves colour on the card free to mean something. (It used to be mint, which said
+  "good news" about a number that is simply what you pay.)
+
+Re-run `python3 tools/palette.py` to see the whole thing with its contrast ratios.
+
 One cascade gotcha worth remembering: `backdrop-filter` **creates a stacking context**,
 so the suggestion panel inside the bar was painted underneath the panel that followed
 it. The hero carries `position: relative; z-index: 30` to lift the whole group.
