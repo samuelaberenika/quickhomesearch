@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Loader2, MapPin, Search } from "lucide-react";
 import { suggest, type Suggestion } from "../../lib/suggest";
+import { Button } from "@/components/ui/button";
 
 /**
  * The site's one search box.
@@ -158,9 +159,9 @@ export default function LiquidSearch({
           required
         />
 
-        <button className="btn btn-search" type="submit" disabled={busy}>
+        <Button className="btn btn-search" type="submit" disabled={busy}>
           {busy ? "Searching…" : "Search"}
-        </button>
+        </Button>
 
         {open && items.length > 0 && (
           <ul className="suggest" id={listId} role="listbox" aria-label="Place suggestions">
@@ -190,9 +191,14 @@ export default function LiquidSearch({
         <div className="town-chips">
           <span className="town-label">Popular right now</span>
           {towns.map((town) => (
-            <button key={town} type="button" className="chip" onClick={() => onTown?.(town)}>
+            <Button
+              key={town}
+              type="button"
+              className="chip"
+              onClick={() => onTown?.(town)}
+            >
               {town}
-            </button>
+            </Button>
           ))}
           <span className="town-hint">
             or press <kbd>⌘K</kbd>

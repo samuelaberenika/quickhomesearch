@@ -1,6 +1,6 @@
 import type { PricedProperty } from "./prices";
 
-/** Google names and OSM names rarely match exactly ("Holiday Inn Plymouth" vs "Holiday Inn"). */
+/** Google names and OSM names rarely match exactly ("Holiday Inn Harrogate" vs "Holiday Inn"). */
 export function matchProperty(
   osm: { name: string; lat: number; lon: number },
   priced: PricedProperty[],

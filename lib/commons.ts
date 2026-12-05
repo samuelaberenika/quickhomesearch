@@ -84,8 +84,8 @@ function normaliseWords(value: string): string {
 /**
  * The whole property name must appear in the file name.
  *
- * Matching on any shared long word is not enough: "Plymouth" alone attached a
- * photo of a city bus ("Plymouth Citybus 433") to Plymouth Central and "Grand
+ * Matching on any shared long word is not enough: a shared town name alone attached
+ * a photo of a city bus ("Bristol Citybus 433") to a hotel in that town, and "Grand
  * Hotel apartments" to the Grosvenor Hotel. A wrong photo is worse than none.
  */
 export function fileMatchesProperty(file: string, propertyName: string): boolean {

@@ -3,6 +3,9 @@
 import type { RedwoodListing, stayPricing } from "../lib/redwood";
 import { formatMoney } from "../lib/money";
 import { formatMiles } from "../lib/distance";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 
 type Priced = ReturnType<typeof stayPricing>;
 
@@ -51,17 +54,14 @@ export default function RedwoodCard({
   const bookUrl = `${listing.url}?checkIn=${checkIn}&checkOut=${checkOut}&adults=${adults}`;
 
   return (
-    <li
-      data-row={`rw-${listing.id}`}
-      className={`card card-rich${active ? " is-active" : ""}`}
-      onMouseEnter={onHover}
-    >
+    <Card asChild className={`card card-rich${active ? " is-active" : ""}`}>
+      <li data-row={`rw-${listing.id}`} onMouseEnter={onHover}>
       <div className="pin" aria-hidden="true">
         {index + 1}
       </div>
 
       <figure className="thumb">
-        <button
+        <Button
           type="button"
           className="thumb-open"
           onClick={() => onOpenGallery(listing, 0)}
@@ -69,19 +69,19 @@ export default function RedwoodCard({
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={listing.photos[0]} alt={`Photo of ${listing.name}`} loading="lazy" />
-          <span className="thumb-count">{listing.photos.length} photos</span>
-        </button>
+          <Badge className="thumb-count">{listing.photos.length} photos</Badge>
+        </Button>
       </figure>
 
       <div className="detail">
         <h3>{listing.name}</h3>
 
         <div className="listing-meta">
-          <span className="provider-badge">Redwood Stays</span>
+          <Badge className="provider-badge">Redwood Stays</Badge>
           <span className="reviews">
-            <span className="rating">
+            <Badge className="rating">
               {listing.reviews ? `${listing.reviews.avg.toFixed(1)}/10` : "not rated"}
-            </span>
+            </Badge>
             {listing.reviews && listing.reviews.total > 0
               ? `${listing.reviews.total} guest review${listing.reviews.total === 1 ? "" : "s"}`
               : ""}
@@ -106,7 +106,7 @@ export default function RedwoodCard({
               <span aria-hidden>·</span>
               <span>1 week {money(stay.perWeek)}</span>
               {stay.discounted && stay.discountLabel ? (
-                <span className="flag flag-good">{stay.discountLabel}</span>
+                <Badge className="flag flag-good">{stay.discountLabel}</Badge>
               ) : null}
             </div>
 
@@ -120,28 +120,28 @@ export default function RedwoodCard({
 
             <div className="flags">
               {stay.deposit > 0 && (
-                <span
+                <Badge
                   className="flag flag-deposit"
                   title="Paid up front with the booking, and returned to you after the stay"
                 >
                   {money(stay.deposit)} refundable deposit
-                </span>
+                </Badge>
               )}
               {stay.cleaning > 0 && (
-                <span
+                <Badge
                   className="flag flag-fee"
                   title="A fixed cost that is already inside the total above"
                 >
                   {money(stay.cleaning)} cleaning, included
-                </span>
+                </Badge>
               )}
               {stay.extraGuests > 0 && (
-                <span className="flag flag-extra" title="Charged on top, not inside the total">
+                <Badge className="flag flag-extra" title="Charged on top, not inside the total">
                   {money(stay.extraGuests)} extra guests
-                </span>
+                </Badge>
               )}
               {listing.minNights ? (
-                <span className="flag flag-plain">minimum {listing.minNights} nights</span>
+                <Badge className="flag flag-plain">minimum {listing.minNights} nights</Badge>
               ) : null}
             </div>
           </div>
@@ -164,14 +164,17 @@ export default function RedwoodCard({
         </div>
 
         <div className="links">
-          <a className="btn-book" href={bookUrl} target="_blank" rel="noopener noreferrer">
-            Check your dates &amp; book
-          </a>
-          <button type="button" className="link-pill" onClick={() => onOpenGallery(listing, 0)}>
+          <Button asChild className="btn-book">
+            <a href={bookUrl} target="_blank" rel="noopener noreferrer">
+              Check your dates &amp; book
+            </a>
+          </Button>
+          <Button type="button" className="link-pill" onClick={() => onOpenGallery(listing, 0)}>
             See all {listing.photos.length} photos
-          </button>
+          </Button>
         </div>
       </div>
-    </li>
+      </li>
+    </Card>
   );
 }

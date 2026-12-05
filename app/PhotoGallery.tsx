@@ -2,10 +2,15 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Maximize2, Minimize2, X } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 
 /**
  * The photos, on the page — no trip to another site to look at them.
- * Click outside or press Escape to close; arrow keys move; F goes fullscreen.
+ *
+ * A shadcn Dialog, so the trapping of focus, the Escape key, the scroll lock and the
+ * aria wiring are Radix's rather than ours; what is left here is the part Radix cannot
+ * know — the arrows, F for fullscreen, and the strip.
  */
 export default function PhotoGallery({
   photos,
@@ -62,23 +67,14 @@ export default function PhotoGallery({
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
-      if (event.key === "Escape") {
-        // In fullscreen the browser takes Escape for itself; it exits, then this fires.
-        if (document.fullscreenElement) return;
-        onClose();
-      }
+      // Escape is Radix's (it closes the dialog); in fullscreen the browser takes it first.
       if (event.key === "ArrowRight") onIndex((index + 1) % photos.length);
       if (event.key === "ArrowLeft") onIndex((index - 1 + photos.length) % photos.length);
       if (event.key.toLowerCase() === "f") toggleFull();
     }
     document.addEventListener("keydown", onKey);
-    const previous = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      document.body.style.overflow = previous;
-    };
-  }, [index, photos.length, onClose, onIndex, toggleFull]);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [index, photos.length, onIndex, toggleFull]);
 
   // Leaving fullscreen by any route should leave the gallery open and visible.
   useEffect(() => {
@@ -88,80 +84,84 @@ export default function PhotoGallery({
   }, []);
 
   return (
-    <div
-      className={`gallery${cinema ? " is-cinema" : ""}`}
-      role="dialog"
-      aria-modal="true"
-      aria-label={`Photos of ${title}`}
-      ref={root}
-    >
-      <button type="button" className="gallery-backdrop" aria-label="Close" onClick={onClose} />
-
-      <div className="gallery-tools">
-        <button
-          type="button"
-          className="gallery-tool"
-          onClick={toggleFull}
-          aria-pressed={big}
-          title={big ? "Leave fullscreen (F)" : "Fullscreen (F)"}
-        >
-          {big ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
-          <span>{big ? "Exit fullscreen" : "Fullscreen"}</span>
-        </button>
-        <button type="button" className="gallery-tool" onClick={onClose} title="Close (Esc)">
-          <X size={16} />
-          <span>Close</span>
-        </button>
-      </div>
-
-      <figure className="gallery-stage">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src={photos[index]}
-          alt={`${title} — photo ${index + 1} of ${photos.length}`}
-          onDoubleClick={toggleFull}
-        />
-        <figcaption>
-          <strong>{title}</strong>
-          <span>
-            {index + 1} / {photos.length}
-          </span>
-        </figcaption>
-      </figure>
-
-      <button
-        type="button"
-        className="gallery-nav gallery-prev"
-        aria-label="Previous photo"
-        onClick={() => onIndex((index - 1 + photos.length) % photos.length)}
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent
+        ref={root}
+        showCloseButton={false}
+        aria-describedby={undefined}
+        className={`gallery${cinema ? " is-cinema" : ""}`}
       >
-        ‹
-      </button>
-      <button
-        type="button"
-        className="gallery-nav gallery-next"
-        aria-label="Next photo"
-        onClick={() => onIndex((index + 1) % photos.length)}
-      >
-        ›
-      </button>
+        <DialogTitle className="sr-only">Photos of {title}</DialogTitle>
+        <DialogDescription className="sr-only">
+          Photo {index + 1} of {photos.length}
+        </DialogDescription>
 
-      <div className="gallery-strip" role="tablist" aria-label="Photos">
-        {photos.map((photo, i) => (
-          <button
-            key={photo}
+        <div className="gallery-tools">
+          <Button
             type="button"
-            role="tab"
-            aria-selected={i === index}
-            aria-label={`Photo ${i + 1}`}
-            className={i === index ? "is-active" : undefined}
-            onClick={() => onIndex(i)}
+            className="gallery-tool"
+            onClick={toggleFull}
+            aria-pressed={big}
+            title={big ? "Leave fullscreen (F)" : "Fullscreen (F)"}
           >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={strip[i]} alt="" loading="lazy" />
-          </button>
-        ))}
-      </div>
-    </div>
+            {big ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+            <span>{big ? "Exit fullscreen" : "Fullscreen"}</span>
+          </Button>
+          <Button type="button" className="gallery-tool" onClick={onClose} title="Close (Esc)">
+            <X size={16} />
+            <span>Close</span>
+          </Button>
+        </div>
+
+        <figure className="gallery-stage">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={photos[index]}
+            alt={`${title} — photo ${index + 1} of ${photos.length}`}
+            onDoubleClick={toggleFull}
+          />
+          <figcaption>
+            <strong>{title}</strong>
+            <span>
+              {index + 1} / {photos.length}
+            </span>
+          </figcaption>
+        </figure>
+
+        <Button
+          type="button"
+          className="gallery-nav gallery-prev"
+          aria-label="Previous photo"
+          onClick={() => onIndex((index - 1 + photos.length) % photos.length)}
+        >
+          ‹
+        </Button>
+        <Button
+          type="button"
+          className="gallery-nav gallery-next"
+          aria-label="Next photo"
+          onClick={() => onIndex((index + 1) % photos.length)}
+        >
+          ›
+        </Button>
+
+        <div className="gallery-strip" role="tablist" aria-label="Photos">
+          {photos.map((photo, i) => (
+            <Button
+              key={photo}
+              type="button"
+              role="tab"
+              aria-selected={i === index}
+              aria-label={`Photo ${i + 1}`}
+              className={i === index ? "is-active" : undefined}
+              onClick={() => onIndex(i)}
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={strip[i]} alt="" loading="lazy" />
+            </Button>
+          ))}
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }

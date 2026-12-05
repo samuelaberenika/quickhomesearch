@@ -3,7 +3,7 @@ export type LinkQuery = {
   /**
    * The town behind the search, when we know it — a suggestion picked from the
    * list carries one. Providers whose search lives on a city page (HomeToGo,
-   * Agoda, Homestay, Whimstay) need "Plymouth", not "Plymouth Hoe, PL1 2PA".
+   * Agoda, Homestay, Whimstay) need "Harrogate", not "Harrogate Road, HG1 2AA".
    */
   city?: string;
   checkIn: string;

@@ -45,7 +45,7 @@ pretends to know more than it does.
 - [How it works](#how-it-works) — sources, fallbacks, and why
 - [Design](#design) — liquid glass, and a generated colour palette
 - [Link honesty](#link-honesty) — what each booking site actually honours
-- [Redwood Stays](#redwood-stays) · [Photos](#where-the-photos-come-from)
+- [Photos](#where-the-photos-come-from)
 - [Prices](#prices) · [Tests](#tests) · [Attribution](#attribution)
 
 ## What it does
@@ -268,28 +268,6 @@ the type-ahead carries the town through; a bare postcode will not resolve on tho
 
 The UI marks the links that do apply dates with **✓ dates** and says the rest open on the
 right area. Nothing pretends to have filled in a date it has not.
-
-## Redwood Stays
-
-Sourced from their **booking engine** (`redwoodstays.guestybookings.com`, Guesty-hosted,
-`robots.txt` allows it) rather than the marketing site, because the engine is where the
-real data is. The engine's sitemap lists the apartments; each page is parsed server-side
-(cached six hours, three at a time) for coordinates, street and town, the full price block
-(nightly rate, weekly and monthly factors, cleaning fee, extra-person fee and the
-refundable security deposit), the review score, and the photos.
-
-Honest limits:
-
-- The engine serves **45 apartments across a handful of Hampshire and Berkshire towns**.
-  Elsewhere the search correctly returns none of them — that is the point of folding them
-  into the results rather than giving them a block of their own.
-- **Prices are published rates, not quotes.** See [Honesty](#honesty).
-- Their photos remain their property, shown credited and linked back.
-- Review scores are the aggregate the engine publishes; individual review text is not in
-  the page payload, so the card shows the score and count rather than inventing quotes.
-- Their engine *does* expose a day-by-day availability feed, but it returns an empty body
-  without a signed per-page-load token — so it is not available to us, and a captured token
-  is not replayed to get around it. Hence the estimate wording.
 
 ## Where the photos come from
 

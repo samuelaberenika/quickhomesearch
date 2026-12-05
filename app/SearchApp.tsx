@@ -20,6 +20,26 @@ import { stayPricing, nearbyListings, bigGuestyImage, type RedwoodListing } from
 import { searchAreaNominatim } from "../lib/nominatim";
 import { CURRENCIES, convert } from "../lib/money";
 import LiquidSearch from "../components/ui/liquid-search";
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from "@/components/ui/accordion";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Slider } from "@/components/ui/slider";
+import { Toggle } from "@/components/ui/toggle";
 
 type Row = Property & { distanceKm: number; pricing?: PricedProperty; tile: string };
 
@@ -602,8 +622,8 @@ export default function SearchApp({
 
           <div className="trip-grid">
             <div className="field">
-              <label htmlFor="checkin">Check in</label>
-              <input
+              <Label htmlFor="checkin">Check in</Label>
+              <Input
                 id="checkin"
                 type="date"
                 value={checkIn}
@@ -613,8 +633,8 @@ export default function SearchApp({
               />
             </div>
             <div className="field">
-              <label htmlFor="checkout">Check out</label>
-              <input
+              <Label htmlFor="checkout">Check out</Label>
+              <Input
                 id="checkout"
                 type="date"
                 value={checkOut}
@@ -624,24 +644,34 @@ export default function SearchApp({
               />
             </div>
             <div className="field">
-              <label htmlFor="adults">Adults</label>
-              <select id="adults" value={adults} onChange={(e) => setAdults(Number(e.target.value))}>
-                {[1, 2, 3, 4, 5, 6, 8, 10].map((n) => (
-                  <option key={n} value={n}>
-                    {n}
-                  </option>
-                ))}
-              </select>
+              <Label htmlFor="adults">Adults</Label>
+              <Select value={String(adults)} onValueChange={(next) => setAdults(Number(next))}>
+                <SelectTrigger id="adults">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {[1, 2, 3, 4, 5, 6, 8, 10].map((n) => (
+                    <SelectItem key={n} value={String(n)}>
+                      {n}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
             <div className="field">
-              <label htmlFor="rooms">Rooms</label>
-              <select id="rooms" value={rooms} onChange={(e) => setRooms(Number(e.target.value))}>
-                {[1, 2, 3, 4, 5].map((n) => (
-                  <option key={n} value={n}>
-                    {n}
-                  </option>
-                ))}
-              </select>
+              <Label htmlFor="rooms">Rooms</Label>
+              <Select value={String(rooms)} onValueChange={(next) => setRooms(Number(next))}>
+                <SelectTrigger id="rooms">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {[1, 2, 3, 4, 5].map((n) => (
+                    <SelectItem key={n} value={String(n)}>
+                      {n}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
           </div>
 
@@ -650,52 +680,55 @@ export default function SearchApp({
               {KINDS.map((kind) => {
                 const on = kinds.includes(kind);
                 return (
-                  <button
+                  <Toggle
                     key={kind}
-                    type="button"
                     className="chip"
-                    aria-pressed={on}
-                    title={KIND_DEFINITION[kind]}
-                    onClick={() =>
+                    pressed={on}
+                    onPressedChange={() =>
                       setKinds((current) =>
                         current.includes(kind)
                           ? current.filter((k) => k !== kind)
                           : [...current, kind],
                       )
                     }
+                    title={KIND_DEFINITION[kind]}
                   >
                     {KIND_LABEL[kind]}
-                  </button>
+                  </Toggle>
                 );
               })}
             </div>
 
-            <label className="radius">
-              Within
-              <input
-                type="range"
+            <div className="radius">
+              <Label htmlFor="radius">Within</Label>
+              <Slider
+                id="radius"
                 min={1}
                 max={20}
                 step={1}
-                value={radiusKm}
-                onChange={(e) => setRadiusKm(Number(e.target.value))}
+                value={[radiusKm]}
+                onValueChange={([next]) => setRadiusKm(next)}
                 aria-label="Search radius in kilometres"
               />
               <strong>{radiusKm} km</strong>
-            </label>
+            </div>
           </div>
 
-          <details className="type-defs">
-            <summary>What do these property types mean?</summary>
-            <dl>
-              {KINDS.map((kind) => (
-                <Fragment key={kind}>
-                  <dt>{KIND_LABEL[kind]}</dt>
-                  <dd>{KIND_DEFINITION[kind]}</dd>
-                </Fragment>
-              ))}
-            </dl>
-          </details>
+          <Accordion type="single" collapsible className="type-defs">
+            <AccordionItem value="types">
+              <AccordionTrigger>What do these property types mean?</AccordionTrigger>
+              <AccordionContent>
+                <dl>
+                  {KINDS.map((kind) => (
+                    <Fragment key={kind}>
+                      <dt>{KIND_LABEL[kind]}</dt>
+                      <dd>{KIND_DEFINITION[kind]}</dd>
+                    </Fragment>
+                  ))}
+                </dl>
+              </AccordionContent>
+            </AccordionItem>
+          </Accordion>
 
           {busy && stage && (
             <p className="field-hint" role="status" style={{ marginTop: 12 }}>
@@ -799,30 +832,40 @@ export default function SearchApp({
             <div className="filters">
               <label>
                 Sort{" "}
-                <select value={sort} onChange={(e) => setSort(e.target.value as typeof sort)}>
-                  <option value="distance">Nearest first</option>
-                  <option value="price">Cheapest stay first</option>
-                  <option value="rating">Best guest rating</option>
-                  <option value="name">Name A–Z</option>
-                </select>
+                <Select value={sort} onValueChange={(next) => setSort(next as typeof sort)}>
+                  <SelectTrigger aria-label="Sort results">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="distance">Nearest first</SelectItem>
+                    <SelectItem value="price">Cheapest stay first</SelectItem>
+                    <SelectItem value="rating">Best guest rating</SelectItem>
+                    <SelectItem value="name">Name A–Z</SelectItem>
+                  </SelectContent>
+                </Select>
               </label>
               <label>
                 Show{" "}
-                <select
+                <Select
                   value={kindFilter}
-                  onChange={(e) => setKindFilter(e.target.value as Kind | "all")}
+                  onValueChange={(next) => setKindFilter(next as Kind | "all")}
                 >
-                  <option value="all">All types</option>
-                  {KINDS.map((kind) => (
-                    <option key={kind} value={kind}>
-                      {KIND_LABEL[kind]}s
-                    </option>
-                  ))}
-                </select>
+                  <SelectTrigger aria-label="Filter by property type">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All types</SelectItem>
+                    {KINDS.map((kind) => (
+                      <SelectItem key={kind} value={kind}>
+                        {KIND_LABEL[kind]}s
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </label>
               <label className="price-range">
                 Price{" "}
-                <input
+                <Input
                   type="number"
                   inputMode="numeric"
                   min={0}
@@ -832,7 +875,7 @@ export default function SearchApp({
                   aria-label={`Lowest price for the whole stay, in ${currency}`}
                 />
                 <span aria-hidden>–</span>
-                <input
+                <Input
                   type="number"
                   inputMode="numeric"
                   min={0}
@@ -844,7 +887,7 @@ export default function SearchApp({
                 <span className="field-hint">{currency} per stay</span>
               </label>
               {priceFilterOn && (
-                <button
+                <Button
                   type="button"
                   className="btn-ghost filter-clear"
                   onClick={() => {
@@ -853,23 +896,27 @@ export default function SearchApp({
                   }}
                 >
                   Clear price
-                </button>
+                </Button>
               )}
               <label>
                 Prices in{" "}
-                <select value={currency} onChange={(e) => setCurrency(e.target.value)}>
-                  {CURRENCIES.map((code) => (
-                    <option key={code} value={code}>
-                      {code}
-                    </option>
-                  ))}
-                </select>
+                <Select value={currency} onValueChange={setCurrency}>
+                  <SelectTrigger aria-label="Show prices in this currency">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {CURRENCIES.map((code) => (
+                      <SelectItem key={code} value={code}>
+                        {code}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </label>
-              <label>
-                <input
-                  type="checkbox"
+              <label className="filter-check">
+                <Checkbox
                   checked={onlyWithWebsite}
-                  onChange={(e) => setOnlyWithWebsite(e.target.checked)}
+                  onCheckedChange={(checked) => setOnlyWithWebsite(checked === true)}
                 />{" "}
                 With a website listed
               </label>
@@ -922,15 +969,18 @@ export default function SearchApp({
                   }
                   const row = item.row;
                   return (
-                    <li
+                    <Card
+                      asChild
                       key={row.id}
-                      data-row={row.id}
                       className={`card${row.id === activeId ? " is-active" : ""}`}
-                      onMouseEnter={() => setActiveId(row.id)}
                     >
-                      <div className="pin" aria-hidden="true">
-                        {index + 1}
-                      </div>
+                      <li
+                        data-row={row.id}
+                        onMouseEnter={() => setActiveId(row.id)}
+                      >
+                        <div className="pin" aria-hidden="true">
+                          {index + 1}
+                        </div>
                       <figure className="thumb">
                         {thumbOf(row) ? (
                           <>
@@ -1062,8 +1112,10 @@ export default function SearchApp({
                           )}
                         </div>
 
-                        <details className="facts">
-                          <summary>Everything we know</summary>
+                        <Accordion type="single" collapsible className="facts">
+                          <AccordionItem value="facts">
+                            <AccordionTrigger>Everything we know</AccordionTrigger>
+                            <AccordionContent>
                           {enrichment[row.id]?.wikidata?.description && (
                             <p className="blurb">{enrichment[row.id]?.wikidata?.description}</p>
                           )}
@@ -1107,9 +1159,12 @@ export default function SearchApp({
                               </a>
                             )}
                           </p>
-                        </details>
+                            </AccordionContent>
+                          </AccordionItem>
+                        </Accordion>
                       </div>
-                    </li>
+                      </li>
+                    </Card>
                   );
                 })}
               </ol>

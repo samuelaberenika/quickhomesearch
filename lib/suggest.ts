@@ -31,8 +31,8 @@ type PhotonFeature = {
 
 /**
  * Photon (komoot) rather than Nominatim: it does prefix matching, so "Plym"
- * suggests Plymouth instead of nothing. Nominatim is a geocoder, and for partial
- * words it ranks badly — "Plymouth Ho" resolved to a house in Llantwit Major.
+ * suggests the town instead of nothing. Nominatim is a geocoder, and for partial
+ * words it ranks badly — a half-typed town name resolved to a house in another county.
  * Nominatim is still used for the coordinate lookup of free-typed text (geocode.ts).
  */
 export async function suggest(query: string, signal?: AbortSignal): Promise<Suggestion[]> {

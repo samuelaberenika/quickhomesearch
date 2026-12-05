@@ -22,7 +22,7 @@ function asString(value: unknown): string | undefined {
   return undefined;
 }
 
-/** One request for every place that carries a wikidata tag, which is 7 of 31 in Plymouth. */
+/** One request for every place that carries a wikidata tag, which was 7 of 31 in a sample town. */
 export async function wikidataFor(
   qids: string[],
   signal?: AbortSignal,

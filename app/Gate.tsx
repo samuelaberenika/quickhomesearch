@@ -1,17 +1,21 @@
 import { signIn } from "./actions";
+import { Button } from "@/components/ui/button";
+import { Card, CardDescription, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 
 export default function Gate({ wrong }: { wrong: boolean }) {
   return (
     <main className="gate">
-      <div className="gate-card">
-        <h1>Quick Home Search</h1>
-        <p>Enter the passcode to search.</p>
+      <Card className="gate-card">
+        <CardTitle>Quick Home Search</CardTitle>
+        <CardDescription>Enter the passcode to search.</CardDescription>
         {wrong && <p className="gate-error">That passcode is not right.</p>}
         <form action={signIn}>
-          <label className="sr-only" htmlFor="passcode">
+          <Label className="sr-only" htmlFor="passcode">
             Passcode
-          </label>
-          <input
+          </Label>
+          <Input
             id="passcode"
             name="passcode"
             type="password"
@@ -20,11 +24,11 @@ export default function Gate({ wrong }: { wrong: boolean }) {
             required
             autoFocus
           />
-          <button className="btn" type="submit">
+          <Button className="btn" type="submit">
             Enter
-          </button>
+          </Button>
         </form>
-      </div>
+      </Card>
     </main>
   );
 }

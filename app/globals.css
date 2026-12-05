@@ -77,6 +77,15 @@
   --glass-drop: 0 24px 60px -28px rgba(0, 0, 0, 0.95);
   --shadow: var(--glass-rim), var(--glass-underside), var(--glass-drop);
 
+  /* Surfaces, for the shadcn components in components/ui (see app/tailwind.css for the
+     bridge that maps these onto shadcn's own names). These are the glass recipe's own
+     neutral alphas rather than palette hues — no meaning is carried by them, so they
+     need no hue separation, only enough step between them to be told apart. */
+  --surface-solid: #1c1c1a;                 /* opaque: popovers and menus must be readable */
+  --surface-raised: rgba(255, 255, 255, 0.045);
+  --surface-muted: rgba(255, 255, 255, 0.06);
+  --surface-hover: rgba(255, 255, 255, 0.1);
+
   --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial,
     sans-serif;
 }
@@ -461,8 +470,7 @@ kbd {
   font-weight: 600;
 }
 
-.field input,
-.field select {
+.field input {
   border: 1px solid var(--line-strong);
   border-radius: 12px;
   padding: 11px 12px;
@@ -472,13 +480,11 @@ kbd {
   transition: border-color 140ms ease, background 140ms ease;
 }
 
-.field input:hover,
-.field select:hover {
+.field input:hover {
   border-color: rgba(255, 255, 255, 0.3);
 }
 
-.field input:focus,
-.field select:focus {
+.field input:focus {
   border-color: var(--accent);
   background: rgba(110, 231, 183, 0.08);
 }
@@ -487,11 +493,6 @@ kbd {
 .field input[type="date"]::-webkit-calendar-picker-indicator {
   filter: invert(1) opacity(0.6);
   cursor: pointer;
-}
-
-.field select option {
-  background: #262624;
-  color: var(--ink);
 }
 
 .field-hint {
@@ -548,13 +549,6 @@ kbd {
   padding-top: 12px;
 }
 
-.type-defs summary {
-  cursor: pointer;
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--accent);
-}
-
 .type-defs dl {
   display: grid;
   grid-template-columns: minmax(120px, auto) minmax(0, 1fr);
@@ -591,16 +585,6 @@ kbd {
   gap: 10px;
   font-size: 13px;
   color: var(--ink-soft);
-}
-
-.radius input[type="range"] {
-  width: 140px;
-  accent-color: var(--accent);
-}
-
-.radius strong {
-  color: var(--ink);
-  font-variant-numeric: tabular-nums;
 }
 
 /* ---------- buttons ---------- */
@@ -709,19 +693,6 @@ kbd {
   backdrop-filter: blur(10px);
   font-size: 13px;
   color: var(--ink-soft);
-}
-
-.filters select {
-  border: 1px solid var(--line-strong);
-  border-radius: 9px;
-  padding: 6px 9px;
-  background: rgba(255, 255, 255, 0.06);
-  color: var(--ink);
-}
-
-.filters select option {
-  background: #262624;
-  color: var(--ink);
 }
 
 .filters label {
@@ -1259,10 +1230,18 @@ kbd {
 
 /* ---------- photo gallery ---------- */
 
+/* A shadcn Dialog whose Content *is* the frame. The Dialog brings utilities for a small
+   centred panel, so the four it sets that this frame must not have are neutralised here —
+   this rule is unlayered and Tailwind's utilities are layered, so it wins outright. */
 .gallery {
   position: fixed;
   inset: 0;
   z-index: 60;
+  max-width: none;
+  translate: none;
+  background: none;
+  border: 0;
+  border-radius: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1271,14 +1250,12 @@ kbd {
   gap: 12px;
 }
 
-.gallery-backdrop {
-  position: absolute;
+/* Radix's own overlay, wearing this app's backdrop. */
+[data-slot="dialog-overlay"] {
+  position: fixed;
   inset: 0;
-  border: 0;
-  padding: 0;
   background: rgba(10, 11, 13, 0.82);
   backdrop-filter: blur(14px);
-  cursor: zoom-out;
 }
 
 .gallery-stage {
@@ -1368,6 +1345,7 @@ kbd {
   border: 1px solid var(--line-strong);
   width: 44px;
   height: 44px;
+  padding: 0;
   border-radius: 50%;
   background: rgba(255, 255, 255, 0.1);
   color: #fff;
@@ -1543,14 +1521,14 @@ kbd {
   padding: 30px;
 }
 
-.gate-card h1 {
+.gate-card [data-slot="card-title"] {
   font-size: 22px;
   font-weight: 600;
   letter-spacing: -0.02em;
   margin: 0 0 6px;
 }
 
-.gate-card p {
+.gate-card [data-slot="card-description"] {
   color: var(--ink-faint);
   font-size: 13.5px;
   margin: 0 0 20px;
@@ -1675,13 +1653,6 @@ kbd {
   margin-top: 10px;
   border-top: 1px solid var(--line);
   padding-top: 9px;
-}
-
-.facts summary {
-  cursor: pointer;
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--accent);
 }
 
 .facts dl {
@@ -1812,29 +1783,6 @@ kbd {
   box-shadow: var(--shadow);
 }
 
-.converter > summary {
-  cursor: pointer;
-  padding: 17px 0;
-  font-size: 14px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  color: var(--ink);
-  list-style: none;
-}
-
-.converter > summary::-webkit-details-marker {
-  display: none;
-}
-
-.converter > summary::before {
-  content: "▸ ";
-  color: var(--accent);
-}
-
-.converter[open] > summary::before {
-  content: "▾ ";
-}
-
 .converter-body {
   display: flex;
   flex-direction: column;
@@ -1842,6 +1790,21 @@ kbd {
   padding-bottom: 18px;
   border-top: 1px solid var(--line);
   padding-top: 16px;
+}
+
+/* The converter as a shadcn Accordion: the panel keeps its own .converter styling, and
+   only what used to belong to <summary>/<details> needs restating for the new structure. */
+.converter [data-slot="accordion-item"] {
+  border-bottom: 0;
+}
+
+.converter [data-slot="accordion-trigger"] {
+  padding: 17px 0;
+  font-weight: 500;
+}
+
+.converter [data-slot="accordion-content"] {
+  padding-bottom: 0;
 }
 
 .converter-row {
@@ -1991,6 +1954,311 @@ kbd {
   color: var(--accent);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
+}
+
+/* ---------- components/ui (shadcn) ----------
+ * shadcn supplies the structure and the behaviour — Radix's focus handling, keyboard
+ * support and aria wiring — and these rules are what make it this app's. They are keyed to
+ * data-slot rather than to a component's utility list, so a component cannot drift away
+ * from its styling, and every colour comes from the generated palette through the bridge in
+ * app/tailwind.css. Unlayered rules beat Tailwind's utilities: that is what keeps the look.
+ *
+ * Badges, toggles and buttons deliberately reuse this app's existing classes (.flag-*,
+ * .chip, .btn, .provider-badge, .rating) rather than inventing a second colour language —
+ * one class, one meaning, whichever component renders it.
+ */
+
+.field [data-slot="select-trigger"] {
+  width: 100%;
+  height: auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  padding: 11px 12px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--ink);
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.field [data-slot="select-trigger"]:hover {
+  border-color: rgba(255, 255, 255, 0.3);
+}
+
+.field [data-slot="select-trigger"][data-state="open"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+/* A menu you cannot read is not a menu: the popup is opaque, the page is not. */
+[data-slot="select-content"] {
+  z-index: 80;
+  min-width: var(--radix-select-trigger-width);
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  border-radius: 14px;
+  background: var(--surface-solid);
+  box-shadow: var(--shadow);
+  padding: 5px;
+}
+
+[data-slot="select-item"] {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-radius: 9px;
+  padding: 8px 10px;
+  font-size: 13.5px;
+  color: var(--ink-soft);
+  cursor: pointer;
+  outline: none;
+}
+
+[data-slot="select-item"][data-highlighted] {
+  background: var(--surface-hover);
+  color: var(--ink);
+}
+
+[data-slot="select-item"][data-state="checked"],
+[data-slot="select-item-indicator"] {
+  color: var(--accent);
+}
+
+[data-slot="select-label"] {
+  padding: 6px 10px;
+  font-size: 11px;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+
+[data-slot="accordion-item"] {
+  border-bottom: 1px solid var(--line);
+}
+
+[data-slot="accordion-trigger"] {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 0;
+  background: none;
+  border: 0;
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+[data-slot="accordion-trigger"]:hover > svg {
+  color: var(--accent);
+}
+
+[data-slot="accordion-trigger"] > svg {
+  flex: 0 0 auto;
+  color: var(--ink-faint);
+  transition: transform 200ms ease;
+}
+
+[data-slot="accordion-trigger"][data-state="open"] > svg {
+  transform: rotate(180deg);
+}
+
+[data-slot="accordion-content"] {
+  font-size: 13.5px;
+  color: var(--ink-soft);
+}
+
+/* Badges and toggles are shaped here; their colour still comes from .flag-* / .chip. */
+[data-slot="badge"] {
+  height: auto;
+  border-radius: 999px;
+  padding: 3px 9px;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+[data-slot="toggle"],
+[data-slot="toggle-group-item"] {
+  height: auto;
+  font-weight: 600;
+}
+
+[data-slot="tooltip-content"] {
+  z-index: 90;
+  border: 1px solid var(--line-strong);
+  border-radius: 9px;
+  background: var(--surface-solid);
+  color: var(--ink);
+  font-size: 12px;
+  padding: 5px 9px;
+  box-shadow: var(--shadow);
+}
+
+[data-slot="skeleton"] {
+  border-radius: 12px;
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.05),
+    rgba(255, 255, 255, 0.11),
+    rgba(255, 255, 255, 0.05)
+  );
+  background-size: 200% 100%;
+  animation: shimmer 1.4s ease-in-out infinite;
+}
+
+@keyframes shimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+
+[data-slot="separator"] {
+  background: var(--line);
+}
+
+/* --- The search app's own controls, restated for their shadcn parts. --- */
+
+/* The trip grid's radius control: a Label, a shadcn Slider, and the value. */
+.radius {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12.5px;
+  color: var(--ink-soft);
+}
+
+.radius [data-slot="slider"] {
+  flex: 1 1 auto;
+  min-width: 130px;
+  display: flex;
+  align-items: center;
+}
+
+.radius [data-slot="slider-track"] {
+  flex: 1;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.radius [data-slot="slider-range"] {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--accent);
+}
+
+.radius [data-slot="slider-thumb"] {
+  display: block;
+  width: 16px;
+  height: 16px;
+  border: 1px solid var(--line-strong);
+  border-radius: 50%;
+  background: var(--ink);
+  box-shadow: 0 2px 8px -2px rgba(0, 0, 0, 0.9);
+}
+
+.radius strong {
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The after-search filters sit inline in a row of labels, so their Selects are small. */
+.filters [data-slot="select-trigger"] {
+  height: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: 9px;
+  padding: 6px 9px;
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--ink);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.filters [data-slot="select-trigger"] svg {
+  width: 14px;
+  height: 14px;
+  color: var(--ink-faint);
+}
+
+.filter-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+}
+
+.filter-check [data-slot="checkbox"] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border: 1px solid var(--line-strong);
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--accent-ink);
+  cursor: pointer;
+}
+
+.filter-check [data-slot="checkbox"][data-state="checked"] {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.filter-check [data-slot="checkbox"] svg {
+  width: 12px;
+  height: 12px;
+}
+
+/* The property-type definitions, as a small inline disclosure. */
+.type-defs [data-slot="accordion-item"] {
+  border-bottom: 0;
+}
+
+.type-defs [data-slot="accordion-trigger"] {
+  padding: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.type-defs [data-slot="accordion-trigger"] > svg {
+  width: 15px;
+  height: 15px;
+  color: var(--accent);
+}
+
+/* "Everything we know" inside a result card. */
+.facts [data-slot="accordion-item"] {
+  border-bottom: 0;
+}
+
+.facts [data-slot="accordion-trigger"] {
+  padding: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.facts [data-slot="accordion-trigger"] > svg {
+  width: 15px;
+  height: 15px;
+  color: var(--accent);
 }
 
 @media (prefers-reduced-motion: reduce) {

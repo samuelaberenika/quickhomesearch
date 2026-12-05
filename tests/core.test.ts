@@ -32,8 +32,8 @@ test("distance is sane", () => {
 
 test("each provider link matches its advertised prefill level", () => {
   const q = {
-    place: "Plymouth Hoe",
-    city: "Plymouth",
+    place: "Bristol Harbourside",
+    city: "Bristol",
     checkIn: "2027-03-12",
     checkOut: "2027-03-15",
     adults: 2,
@@ -49,7 +49,7 @@ test("each provider link matches its advertised prefill level", () => {
       /^https:\/\/uk\.trustpilot\.com\/review\//,
       `${p.id} needs a Trustpilot link to read the reviews`,
     );
-    assert.match(decodeURIComponent(url).toLowerCase(), /plymouth/, `${p.id} lost the place: ${url}`);
+    assert.match(decodeURIComponent(url).toLowerCase(), /bristol/, `${p.id} lost the place: ${url}`);
     if (p.prefill === "dates") {
       assert.ok(url.includes("2027-03-12"), `${p.id} promised dates but dropped check-in`);
       // Sites that take arrival + nights imply the out-date rather than carrying it.
@@ -63,15 +63,15 @@ test("each provider link matches its advertised prefill level", () => {
 
 test("city-page providers search by town, not the raw query", () => {
   const q = {
-    place: "Plymouth Hoe, PL1 2PA",
-    city: "Plymouth",
+    place: "Bristol Harbourside, BS1 5UH",
+    city: "Bristol",
     checkIn: "2027-03-12",
     checkOut: "2027-03-15",
     adults: 2,
   };
   for (const id of ["hometogo", "agoda", "homestay", "whimstay"]) {
     const url = providerById(id)!.build(q).toLowerCase();
-    assert.match(url, /plymouth/, `${id} lost the town`);
+    assert.match(url, /bristol/, `${id} lost the town`);
     assert.ok(!url.includes("pl1"), `${id} leaked the postcode into the slug: ${url}`);
   }
 });
@@ -135,37 +135,37 @@ test("normalise drops noise and de-duplicates buildings", () => {
 test("suggestions become short labels with a detail line, UK only", () => {
   const features = [
     {
-      geometry: { coordinates: [-4.1416, 50.3658] as [number, number] },
+      geometry: { coordinates: [-2.599, 51.449] as [number, number] },
       properties: {
         osm_id: 1,
         osm_type: "N",
-        name: "Plymouth Hoe",
-        city: "Plymouth",
-        county: "Plymouth",
+        name: "Bristol Harbourside",
+        city: "Bristol",
+        county: "Bristol",
         country: "United Kingdom",
         countrycode: "GB",
         osm_value: "park",
       },
     },
     {
-      geometry: { coordinates: [-4.1416, 50.3658] as [number, number] },
-      properties: { name: "Plymouth Hoe", city: "Plymouth", countrycode: "GB" },
+      geometry: { coordinates: [-2.599, 51.449] as [number, number] },
+      properties: { name: "Bristol Harbourside", city: "Bristol", countrycode: "GB" },
     },
     {
       geometry: { coordinates: [8.54, 47.37] as [number, number] },
       properties: { name: "Zurich", city: "Zurich", countrycode: "CH" },
     },
     {
-      geometry: { coordinates: [-4.14, 50.37] as [number, number] },
+      geometry: { coordinates: [-2.6, 51.45] as [number, number] },
       properties: { city: "Nameless Place", countrycode: "GB" },
     },
   ];
   const out = toSuggestions(features);
   assert.equal(out.length, 1, "duplicates, non-UK rows and nameless rows all go");
-  assert.equal(out[0].short, "Plymouth Hoe");
-  assert.equal(out[0].detail, "Plymouth, United Kingdom", "the county is not repeated");
-  assert.equal(out[0].lat, 50.3658);
-  assert.equal(out[0].lon, -4.1416);
+  assert.equal(out[0].short, "Bristol Harbourside");
+  assert.equal(out[0].detail, "Bristol, United Kingdom", "the county is not repeated");
+  assert.equal(out[0].lat, 51.449);
+  assert.equal(out[0].lon, -2.599);
 });
 
 test("map tile maths lands on real tiles", () => {
@@ -316,7 +316,7 @@ test("only the apartments inside the searched area become results", () => {
   const list = [
     at("near", 51.29302, -0.77171),
     at("further", 51.2747, -0.7493),
-    at("plymouth", 50.3755, -4.1427), // the other end of the country
+    at("norwich", 52.6309, 1.2974), // the other end of the country
     at("nocoords"), // not placed — never a result
   ];
 
@@ -327,7 +327,7 @@ test("only the apartments inside the searched area become results", () => {
     "only the local ones, nearest first",
   );
   assert.ok(fiveK[0].distanceKm < 0.2, "the closest is essentially the centre");
-  assert.equal(nearbyListings(list, farnborough, 10).length, 2, "Plymouth never joins a 10 km search");
+  assert.equal(nearbyListings(list, farnborough, 10).length, 2, "Norwich never joins a 10 km search");
   assert.equal(nearbyListings(list, farnborough, 300).length, 3, "a huge radius does reach it");
 });
 
@@ -418,10 +418,10 @@ test("only a photo that names the property is accepted", () => {
     ["Duke of Cornwall Hotel - geograph.org.uk - 5340276.jpg", "Duke of Cornwall", true],
     ["New Continental - geograph.org.uk - 5205701.jpg", "New Continental", true],
     ["Premier Inn - geograph.org.uk - 5457810.jpg", "Premier Inn", true],
-    // real near-misses from the Plymouth run
-    ["Plymouth Citybus 433 X501EGK (50628998251).jpg", "Plymouth Central", false],
+    // real near-misses from an earlier run
+    ["Bristol Citybus 433 X501EGK (50628998251).jpg", "Bristol Central", false],
     ["Grand Hotel apartments - geograph.org.uk - 4658971.jpg", "Grosvenor Hotel", false],
-    ["Former Palace Theatre, Union Street, Plymouth, Devon.jpg", "Plymouth Backpackers", false],
+    ["Former Palace Theatre, Union Street, Bristol, Somerset.jpg", "Bristol Backpackers", false],
     ["Premier Inn, Sutton Harbour - geograph.org.uk - 5309.jpg", "Premier Inn Lockyers Quay", false],
   ];
   for (const [file, name, expected] of cases) {
