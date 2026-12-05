@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import "leaflet/dist/leaflet.css";
+import { TILE_ATTRIBUTION } from "../lib/tiles";
 
 export type MapPin = { id: string; lat: number; lon: number; label: string };
 
@@ -38,7 +39,7 @@ export default function MapPanel({ center, pins, activeId, onSelect }: Props) {
       L.current
         .tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
           maxZoom: 19,
-          attribution: '&copy; OpenStreetMap contributors',
+          attribution: TILE_ATTRIBUTION,
         })
         .addTo(map.current);
       layer.current = L.current.layerGroup().addTo(map.current);
