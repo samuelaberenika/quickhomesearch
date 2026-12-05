@@ -12,7 +12,9 @@ import { distanceKm, formatMiles } from "../lib/distance";
 import { PROVIDERS, type LinkQuery } from "../lib/links";
 import { matchProperty } from "../lib/match";
 import type { PricedProperty, PriceResult } from "../lib/prices";
+import type { Suggestion } from "../lib/suggest";
 import MapPanel, { type MapPin } from "./MapPanel";
+import WhereInput from "./WhereInput";
 
 type Row = Property & { distanceKm: number; pricing?: PricedProperty };
 
@@ -55,6 +57,8 @@ export default function SearchApp({
   const [kinds, setKinds] = useState<Kind[]>([...KINDS]);
 
   const [centre, setCentre] = useState<Place | null>(null);
+  // A place chosen from the suggestions carries its coordinates: skip the geocode.
+  const [picked, setPicked] = useState<Suggestion | null>(null);
   const [rows, setRows] = useState<Row[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -93,7 +97,10 @@ export default function SearchApp({
       setActiveId(null);
 
       try {
-        const found = await geocode(place);
+        const chosen = picked && picked.short === place.trim() ? picked : null;
+        const found: Place = chosen
+          ? { lat: chosen.lat, lon: chosen.lon, label: chosen.short, short: chosen.short }
+          : await geocode(place);
         setCentre(found);
         const properties = await searchArea(found.lat, found.lon, radiusKm * 1000, kinds);
 
@@ -191,18 +198,14 @@ export default function SearchApp({
 
       <form className="search-panel" onSubmit={runSearch}>
         <div className="search-grid">
-          <div className="field">
-            <label htmlFor="place">Where</label>
-            <input
-              id="place"
-              value={place}
-              onChange={(e) => setPlace(e.target.value)}
-              placeholder="Plymouth Hoe, PL1 2PA, Exeter…"
-              autoComplete="off"
-              required
-            />
-            <span className="field-hint">Town, postcode or landmark</span>
-          </div>
+          <WhereInput
+            value={place}
+            onChange={(next) => {
+              setPlace(next);
+              setPicked(null);
+            }}
+            onPick={setPicked}
+          />
           <div className="field">
             <label htmlFor="checkin">Check in</label>
             <input

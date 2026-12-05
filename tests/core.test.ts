@@ -4,6 +4,7 @@ import { distanceKm, formatMiles } from "../lib/distance.ts";
 import { PROVIDERS, fallbackSearch } from "../lib/links.ts";
 import { buildQuery, normalise } from "../lib/overpass.ts";
 import { matchProperty } from "../lib/match.ts";
+import { toSuggestions } from "../lib/suggest.ts";
 
 const hoe = { lat: 50.3648, lon: -4.1427 };
 
@@ -83,6 +84,42 @@ test("normalise drops noise and de-duplicates buildings", () => {
   assert.equal(duke.address, "Millbay Road, PL1 3LG");
   assert.equal(duke.website, "https://dukeofcornwall.co.uk");
   assert.equal(duke.stars, 3);
+});
+
+test("suggestions become short labels with a detail line, UK only", () => {
+  const features = [
+    {
+      geometry: { coordinates: [-4.1416, 50.3658] as [number, number] },
+      properties: {
+        osm_id: 1,
+        osm_type: "N",
+        name: "Plymouth Hoe",
+        city: "Plymouth",
+        county: "Plymouth",
+        country: "United Kingdom",
+        countrycode: "GB",
+        osm_value: "park",
+      },
+    },
+    {
+      geometry: { coordinates: [-4.1416, 50.3658] as [number, number] },
+      properties: { name: "Plymouth Hoe", city: "Plymouth", countrycode: "GB" },
+    },
+    {
+      geometry: { coordinates: [8.54, 47.37] as [number, number] },
+      properties: { name: "Zurich", city: "Zurich", countrycode: "CH" },
+    },
+    {
+      geometry: { coordinates: [-4.14, 50.37] as [number, number] },
+      properties: { city: "Nameless Place", countrycode: "GB" },
+    },
+  ];
+  const out = toSuggestions(features);
+  assert.equal(out.length, 1, "duplicates, non-UK rows and nameless rows all go");
+  assert.equal(out[0].short, "Plymouth Hoe");
+  assert.equal(out[0].detail, "Plymouth, United Kingdom", "the county is not repeated");
+  assert.equal(out[0].lat, 50.3658);
+  assert.equal(out[0].lon, -4.1416);
 });
 
 test("price matching prefers a name hit and rejects a distant stranger", () => {

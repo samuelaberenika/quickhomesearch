@@ -145,6 +145,57 @@ a:focus-visible {
   color: var(--ink-faint);
 }
 
+/* ---------- place suggestions ---------- */
+
+.where {
+  position: relative;
+}
+
+.suggest {
+  position: absolute;
+  z-index: 500;
+  top: calc(100% - 4px);
+  left: 0;
+  right: 0;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  background: var(--card);
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  box-shadow: 0 12px 32px -12px rgba(20, 22, 26, 0.45);
+  max-height: 306px;
+  overflow: auto;
+}
+
+.suggest li {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 8px 10px;
+  border-radius: 7px;
+  cursor: pointer;
+}
+
+.suggest li.is-active,
+.suggest li:hover {
+  background: var(--accent-soft);
+}
+
+.suggest-short {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.suggest-detail {
+  font-size: 11.5px;
+  color: var(--ink-faint);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .controls {
   display: flex;
   align-items: center;
