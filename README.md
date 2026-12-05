@@ -10,6 +10,9 @@ Built for one person to use from a phone. Open source, MIT licensed.
 - **Finds every place in the area** from OpenStreetMap: hotels, apartments, hostels,
   guest houses and chalets, with distance from your search point, address, phone and
   the property's own website when OSM has them. No API key, no cost.
+- **Suggests places as you type** — "Plym" offers Plymouth, Plym Bridge, Plymtree…
+  Arrow keys move, Enter picks, and picking skips the coordinate lookup. The list is
+  restricted to the UK.
 - **Shows them on a map** (Leaflet + OpenStreetMap tiles) beside the list, numbered
   to match.
 - **One tap to each booking site** with the area — and the dates where the site
@@ -88,10 +91,19 @@ results), record de-duplication and merging, and the deep-link contract.
 ## How it works
 
 ```
-browser ──► Nominatim (geocode, CORS *)  ─┐
-        └─► Overpass API (area search)  ─┴─► list + map
+browser ──► Photon (type-ahead, CORS *)  ─┐
+        ├─► Nominatim (the lookup behind   │
+        │   free-typed text, CORS *)       ├─► list + map
+        └─► Overpass API (area search)   ─┘
                                           └─► /api/prices ──► price provider (server key)
 ```
+
+**Two geocoders on purpose.** Photon (komoot) does the type-ahead because it supports
+prefix matching: "Plym" offers Plymouth. Nominatim is a geocoder, not an autocompleter —
+asked for "Plymouth Ho" it ranked a house in Llantwit Major first, and it returns
+nothing useful for partial words. Nominatim still does the authoritative single-place
+lookup when you type a full place and press Search. Both send
+`access-control-allow-origin: *`, so neither needs a server.
 
 OpenStreetMap calls happen **in the browser**, not on a server: those endpoints
 allow it, and it keeps the app inside Vercel's free function limits.
@@ -104,7 +116,8 @@ instead of failing, which reads as "nothing here".
 ## Attribution and limits
 
 - Property data © OpenStreetMap contributors, [ODbL](https://www.openstreetmap.org/copyright).
-  Geocoding by [Nominatim](https://nominatim.org/) under its usage policy.
+  Geocoding and place suggestions by [Nominatim](https://nominatim.org/) and
+  [Photon](https://photon.komoot.io/), each under its own usage policy.
 - This tool finds places and hands you the link. It does not scrape booking sites,
   does not book, and does not resell anyone's inventory — deep links are the same
   URLs the sites' own share buttons produce.
