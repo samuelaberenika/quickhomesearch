@@ -1038,6 +1038,29 @@ kbd {
   font-variant-numeric: tabular-nums;
 }
 
+.rate-note {
+  margin: 10px 0 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--ink-faint);
+}
+
+.avail-note {
+  margin: 0 0 14px;
+  padding: 11px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--fee);
+  background: var(--fee-soft);
+  color: var(--ink-soft);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.avail-note strong {
+  color: var(--fee);
+}
+
 /* ---------- the price block: total first, then its qualifiers ---------- */
 
 .price-block {

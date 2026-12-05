@@ -26,6 +26,9 @@ export default function RedwoodCard({
   currency,
   rates,
   active,
+  checkIn,
+  checkOut,
+  adults,
   onOpenGallery,
   onHover,
 }: {
@@ -36,11 +39,16 @@ export default function RedwoodCard({
   currency: string;
   rates: Record<string, number>;
   active: boolean;
+  checkIn: string;
+  checkOut: string;
+  adults: number;
   onOpenGallery: (listing: RedwoodListing, index: number) => void;
   onHover: () => void;
 }) {
   const money = (gbp: number) => formatMoney(gbp, currency, rates);
   const nights = stay?.nights ?? 1;
+  // The dates travel with the link, so their engine opens ready to confirm them.
+  const bookUrl = `${listing.url}?checkIn=${checkIn}&checkOut=${checkOut}&adults=${adults}`;
 
   return (
     <li
@@ -89,7 +97,7 @@ export default function RedwoodCard({
             <div className="price-headline">
               <span className="price-total">{money(stay.total)}</span>
               <span className="price-total-label">
-                total for {nights} night{nights === 1 ? "" : "s"}
+                estimated total for {nights} night{nights === 1 ? "" : "s"}
               </span>
             </div>
 
@@ -101,6 +109,14 @@ export default function RedwoodCard({
                 <span className="flag flag-good">{stay.discountLabel}</span>
               ) : null}
             </div>
+
+            {/* This is arithmetic on their published rate, not a quote: whether those
+                nights are free can only be answered by their engine. Say so here rather
+                than letting someone plan around a number that may not be bookable. */}
+            <p className="rate-note">
+              From their published nightly rate — not a live quote. The button opens their engine
+              on your dates to confirm it is free.
+            </p>
 
             <div className="flags">
               {stay.deposit > 0 && (
@@ -148,8 +164,8 @@ export default function RedwoodCard({
         </div>
 
         <div className="links">
-          <a className="btn-book" href={listing.url} target="_blank" rel="noopener noreferrer">
-            Book direct
+          <a className="btn-book" href={bookUrl} target="_blank" rel="noopener noreferrer">
+            Check your dates &amp; book
           </a>
           <button type="button" className="link-pill" onClick={() => onOpenGallery(listing, 0)}>
             See all {listing.photos.length} photos

@@ -735,6 +735,13 @@ export default function SearchApp({
               </span>
             </div>
 
+            <p className="avail-note">
+              <strong>Availability is confirmed on the booking site, not here.</strong> These are the
+              operators&rsquo; published listings and rates, so a place can be free or full on your
+              dates — every book link opens with your dates already in it, so it takes one tap to
+              check. Only live price feeds can promise a result is bookable.
+            </p>
+
             {linkQuery && (
               <>
                 <div className="links" style={{ marginBottom: 6 }}>
@@ -905,6 +912,9 @@ export default function SearchApp({
                         currency={currency}
                         rates={rates}
                         active={item.id === activeId}
+                        checkIn={checkIn}
+                        checkOut={checkOut}
+                        adults={adults}
                         onOpenGallery={(listing, i) => setGallery({ listing, index: i })}
                         onHover={() => setActiveId(item.id)}
                       />
