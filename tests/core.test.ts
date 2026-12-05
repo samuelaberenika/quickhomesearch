@@ -13,7 +13,6 @@ import {
   nearbyListings,
   parseGuestyPage,
   stayPricing,
-  guestyImage,
   bigGuestyImage,
   type RedwoodListing,
 } from "../lib/redwood.ts";
