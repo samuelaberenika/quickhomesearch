@@ -42,9 +42,11 @@ Built for one person to use from a phone. Open source, MIT licensed.
   **⌘K / Ctrl+K** (or `/`) puts the cursor in it. Four popular towns sit underneath as
   one-tap chips.
 - **Trip details before, filters after**: dates, adults, rooms, property type and
-  radius are set before the search; sort, type, currency and "with a website listed"
-  narrow the results afterwards, without searching again. Every property type carries
-  a plain-English definition, for anyone who has not booked that kind of place before.
+  radius are set before the search; after it you can sort by **nearest, cheapest stay,
+  best guest rating or name**, filter by type and website, set a **price range for the
+  whole stay**, and switch currency — all without searching again. Every property type
+  carries a plain-English definition, for anyone who has not booked that kind of place
+  before. A price range hides results whose price is unknown, and says how many.
 - **Big photos, and fullscreen when you want them.** Every result shows a proper
   thumbnail; tapping it (or "See all photos") opens the gallery in the page, at up to
   1600px wide. Press **F**, the Fullscreen button, or double-click the photo to take it

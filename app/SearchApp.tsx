@@ -18,13 +18,18 @@ import RedwoodCard from "./RedwoodCard";
 import PhotoGallery from "./PhotoGallery";
 import { stayPricing, nearbyListings, bigGuestyImage, type RedwoodListing } from "../lib/redwood";
 import { searchAreaNominatim } from "../lib/nominatim";
-import { CURRENCIES } from "../lib/money";
+import { CURRENCIES, convert } from "../lib/money";
 import LiquidSearch from "../components/ui/liquid-search";
 
 type Row = Property & { distanceKm: number; pricing?: PricedProperty; tile: string };
 
 /** A Redwood Stays apartment, placed by its real coordinates. */
 type RedwoodRow = { listing: RedwoodListing; distanceKm: number };
+
+/** One line in the results list, whichever source it came from. */
+type Merged =
+  | { kind: "osm"; id: string; name: string; distanceKm: number; row: Row }
+  | { kind: "redwood"; id: string; name: string; distanceKm: number; entry: RedwoodRow };
 
 const KIND_LABEL: Record<Kind, string> = {
   hotel: "Hotel",
@@ -96,9 +101,12 @@ export default function SearchApp({
   const [enrichment, setEnrichment] = useState<Record<string, Enrichment>>({});
 
   // Post-search filters: they narrow what is already on screen, no new search.
-  const [sort, setSort] = useState<"distance" | "name" | "price">("distance");
+  const [sort, setSort] = useState<"distance" | "name" | "price" | "rating">("distance");
   const [kindFilter, setKindFilter] = useState<Kind | "all">("all");
   const [onlyWithWebsite, setOnlyWithWebsite] = useState(false);
+  // Held as strings so the boxes can be empty, which means "no bound".
+  const [priceMin, setPriceMin] = useState("");
+  const [priceMax, setPriceMax] = useState("");
 
   const [activeId, setActiveId] = useState<string | null>(null);
   const [autoSubmit, setAutoSubmit] = useState(0);
@@ -317,19 +325,14 @@ export default function SearchApp({
     setAutoSubmit((n) => n + 1);
   }, []);
 
-  const visible = useMemo(() => {
-    const list = (rows ?? [])
-      .filter((r) => !onlyWithWebsite || r.website)
-      .filter((r) => kindFilter === "all" || r.kind === kindFilter);
-    const sorted = [...list];
-    if (sort === "distance") sorted.sort((a, b) => a.distanceKm - b.distanceKm);
-    if (sort === "name") sorted.sort((a, b) => a.name.localeCompare(b.name));
-    if (sort === "price")
-      sorted.sort(
-        (a, b) => (a.pricing?.bestTotal ?? Infinity) - (b.pricing?.bestTotal ?? Infinity),
-      );
-    return sorted;
-  }, [rows, sort, onlyWithWebsite, kindFilter]);
+  /** Only the OSM rows and the two pre-search filters; ordering happens in `merged`. */
+  const visible = useMemo(
+    () =>
+      (rows ?? [])
+        .filter((r) => !onlyWithWebsite || r.website)
+        .filter((r) => kindFilter === "all" || r.kind === kindFilter),
+    [rows, onlyWithWebsite, kindFilter],
+  );
 
   /** Redwood's flats are apartments, so a type filter has to apply to them too. */
   const visibleRedwood = useMemo(
@@ -345,27 +348,95 @@ export default function SearchApp({
     ),
   );
 
-  /** OpenStreetMap places and Redwood apartments are one list, sorted together. */
-  const merged = useMemo(() => {
-    const osm = visible.map((row) => ({
-      kind: "osm" as const,
+  /**
+   * What a stay costs, in sterling, when we know it: the price provider's best total for
+   * an OpenStreetMap place, or Redwood's own total for the nights and guests chosen.
+   */
+  const priceOf = useCallback(
+    (item: Merged): number | null => {
+      if (item.kind === "redwood") {
+        const price = item.entry.listing.price;
+        return price ? stayPricing(price, nights, adults).total : null;
+      }
+      return item.row.pricing?.bestTotal ?? null;
+    },
+    [nights, adults],
+  );
+
+  /**
+   * Guest ratings arrive on two scales — Redwood publishes out of 10, the price provider
+   * out of 5 — so both are normalised to 0–1 before anything is compared.
+   */
+  const ratingOf = useCallback((item: Merged): number | null => {
+    if (item.kind === "redwood") {
+      const reviews = item.entry.listing.reviews;
+      return reviews && reviews.total > 0 ? reviews.avg / 10 : null;
+    }
+    const rating = item.row.pricing?.rating;
+    return typeof rating === "number" ? rating / 5 : null;
+  }, []);
+
+  /** The price boxes are in the currency on screen; the prices themselves are sterling. */
+  const bounds = useMemo(() => {
+    const toGbp = (raw: string): number | null => {
+      if (raw.trim() === "") return null;
+      const value = Number(raw);
+      if (!Number.isFinite(value)) return null;
+      // Matches how prices are shown: with no rate for the chosen currency both the
+      // label and this comparison fall back to sterling, so they stay consistent.
+      return convert(value, currency, "GBP", rates) ?? value;
+    };
+    return { min: toGbp(priceMin), max: toGbp(priceMax) };
+  }, [priceMin, priceMax, currency, rates]);
+
+  const priceFilterOn = bounds.min !== null || bounds.max !== null;
+
+  /** OpenStreetMap places and Redwood apartments, as one list. */
+  const allResults = useMemo(() => {
+    const osm: Merged[] = visible.map((row) => ({
+      kind: "osm",
       id: row.id,
       name: row.name,
       distanceKm: row.distanceKm,
       row,
     }));
-    const rw = visibleRedwood.map((entry) => ({
-      kind: "redwood" as const,
+    const rw: Merged[] = visibleRedwood.map((entry) => ({
+      kind: "redwood",
       id: `rw-${entry.listing.id}`,
       name: entry.listing.name,
       distanceKm: entry.distanceKm,
       entry,
     }));
-    const all = [...osm, ...rw];
-    if (sort === "name") all.sort((a, b) => a.name.localeCompare(b.name));
-    else all.sort((a, b) => a.distanceKm - b.distanceKm);
-    return all;
-  }, [visible, visibleRedwood, sort]);
+    return [...osm, ...rw];
+  }, [visible, visibleRedwood]);
+
+  /** Both sources, filtered by the price range, then ordered by the chosen sort. */
+  const merged = useMemo(() => {
+    const kept = priceFilterOn
+      ? allResults.filter((item) => {
+          const price = priceOf(item);
+          if (price === null) return false; // an unknown price cannot be inside a range
+          if (bounds.min !== null && price < bounds.min) return false;
+          if (bounds.max !== null && price > bounds.max) return false;
+          return true;
+        })
+      : allResults;
+
+    const sorted = [...kept];
+    if (sort === "name") sorted.sort((a, b) => a.name.localeCompare(b.name));
+    else if (sort === "price")
+      // Unknown prices sort last rather than being treated as free, or as infinite.
+      sorted.sort((a, b) => (priceOf(a) ?? Infinity) - (priceOf(b) ?? Infinity));
+    else if (sort === "rating")
+      sorted.sort((a, b) => (ratingOf(b) ?? -1) - (ratingOf(a) ?? -1));
+    else sorted.sort((a, b) => a.distanceKm - b.distanceKm);
+    return sorted;
+  }, [allResults, sort, priceFilterOn, bounds, priceOf, ratingOf]);
+
+  /** Results a price range had to drop because nothing is known about their price. */
+  const hiddenForPrice = priceFilterOn
+    ? allResults.filter((item) => priceOf(item) === null).length
+    : 0;
 
   const pins: MapPin[] = useMemo(
     () => [
@@ -723,10 +794,9 @@ export default function SearchApp({
                 Sort{" "}
                 <select value={sort} onChange={(e) => setSort(e.target.value as typeof sort)}>
                   <option value="distance">Nearest first</option>
+                  <option value="price">Cheapest stay first</option>
+                  <option value="rating">Best guest rating</option>
                   <option value="name">Name A–Z</option>
-                  <option value="price" disabled={!pricesEnabled}>
-                    Cheapest first
-                  </option>
                 </select>
               </label>
               <label>
@@ -743,6 +813,41 @@ export default function SearchApp({
                   ))}
                 </select>
               </label>
+              <label className="price-range">
+                Price{" "}
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  placeholder="min"
+                  value={priceMin}
+                  onChange={(e) => setPriceMin(e.target.value)}
+                  aria-label={`Lowest price for the whole stay, in ${currency}`}
+                />
+                <span aria-hidden>–</span>
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  placeholder="max"
+                  value={priceMax}
+                  onChange={(e) => setPriceMax(e.target.value)}
+                  aria-label={`Highest price for the whole stay, in ${currency}`}
+                />
+                <span className="field-hint">{currency} per stay</span>
+              </label>
+              {priceFilterOn && (
+                <button
+                  type="button"
+                  className="btn-ghost filter-clear"
+                  onClick={() => {
+                    setPriceMin("");
+                    setPriceMax("");
+                  }}
+                >
+                  Clear price
+                </button>
+              )}
               <label>
                 Prices in{" "}
                 <select value={currency} onChange={(e) => setCurrency(e.target.value)}>
@@ -762,6 +867,20 @@ export default function SearchApp({
                 With a website listed
               </label>
             </div>
+
+            {hiddenForPrice > 0 && (
+              <p className="field-hint" style={{ marginBottom: 12 }}>
+                {hiddenForPrice} result{hiddenForPrice === 1 ? "" : "s"} hidden by the price
+                range — nothing is known about their price. Clear it to see them again.
+              </p>
+            )}
+
+            {!pricesEnabled && (
+              <p className="field-hint" style={{ marginBottom: 12 }}>
+                Stay prices come from Redwood Stays&rsquo; own booking engine. Add a price-provider
+                key and every other result gets live offers from the booking sites too.
+              </p>
+            )}
 
             {merged.length === 0 ? (
               <div className="empty">

@@ -699,6 +699,31 @@ kbd {
   accent-color: var(--accent);
 }
 
+.filters .price-range input {
+  width: 74px;
+  border: 1px solid var(--line-strong);
+  border-radius: 9px;
+  padding: 6px 8px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.filters .price-range input:focus {
+  border-color: var(--accent);
+  background: rgba(95, 227, 191, 0.08);
+  outline: none;
+}
+
+.filters .price-range input::placeholder {
+  color: var(--ink-faint);
+}
+
+.filter-clear {
+  padding: 6px 11px;
+  font-size: 12.5px;
+}
+
 .cards {
   display: flex;
   flex-direction: column;
