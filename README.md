@@ -30,6 +30,9 @@ Built for one person to use from a phone. Open source, MIT licensed.
   HomeToGo, Plum Guide, Agoda Homes, Whimstay, Homestay.com, cottages.com, Hoseasons,
   Sykes and holidaycottages.co.uk. Every link carries the site's **Trustpilot score
   and review count**, one tap from the reviews themselves.
+- **A reviews section**: every platform's Trustpilot score, review count and a
+  one-line summary of what travellers report about it, best rated first, each linked
+  to the actual reviews.
 - **Prices, optionally**: if you add a price-provider key, each place gets its live
   offers from several booking sources, cheapest total first.
 
@@ -97,8 +100,11 @@ PL1 2PA". Picking a suggestion from the type-ahead carries the town through; a b
 postcode will not resolve on those four.
 
 **Reviews.** Each link wears the site's Trustpilot score and review count (read
-5 Dec 2026), linking to the reviews themselves. It is a signal about the *company*
-you are about to book with — not reviews of the particular property.
+5 Dec 2026), linking to the reviews themselves, and a **Booking-site reviews** section
+lower down gives every platform its score, count and a one-line summary of what
+travellers report (its Trustpilot reviews plus the guide and reader comments at
+findingtheuniverse.com, summarised — never quoted). It is a signal about the *company*
+you are about to book with — not reviews of a particular property.
 
 The UI marks links that do apply your dates with **✓ dates** and says the rest open
 on the right area. Nothing here pretends to have filled in dates it has not.
