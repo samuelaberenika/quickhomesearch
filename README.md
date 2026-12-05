@@ -158,8 +158,12 @@ query).
 browser ──► Photon (type-ahead, CORS *)  ─┐
         ├─► Nominatim (the lookup behind   │
         │   free-typed text, CORS *)       ├─► list + map
-        └─► Overpass API (area search)   ─┘
-                                          └─► /api/prices ──► price provider (server key)
+        ├─► Overpass API (area search)   ─┤
+        │   └─ fails? Nominatim's category │
+        │      search, then /api/places    │
+        └─────────────────────────────── -┘
+                                          └─► /api/redwood ──► Redwood Stays' engine
+                                          └─► /api/prices  ──► price provider (server key)
 ```
 
 **Two geocoders on purpose.** Photon (komoot) does the type-ahead because it supports
@@ -173,9 +177,27 @@ OpenStreetMap calls happen **in the browser**, not on a server: those endpoints
 allow it, and it keeps the app inside Vercel's free function limits.
 
 Overpass mirrors are tried in order (`overpass-api.de`, `lz4.overpass-api.de`,
-`maps.mail.ru`) because the main server is often at capacity. `overpass.osm.ch` is
-deliberately excluded — it holds only Swiss data and answers "0 results" for the UK
-instead of failing, which reads as "nothing here".
+`maps.mail.ru`, `overpass.private.coffee`, `overpass.kumi.systems`) because the main
+server is often at capacity. `overpass.osm.ch` is deliberately excluded — it holds
+only Swiss data and answers "0 results" for the UK instead of failing, which reads as
+"nothing here".
+
+**When Overpass is down for everyone**, the search still works. Overpass rate-limits
+and blocks whole networks, so a bad day takes out every mirror for a visitor's browser
+*and* for our server at once (seen: 406 from two mirrors, a 504 from a third, dead
+databases on two more). So the area search falls back, in order:
+
+1. **Overpass, browser-side** — two mirrors, 7 s each. The richest data (the full tag set).
+2. **Nominatim's category search** (`[tourism=hotel]` inside a bounded `viewbox`) — the
+   same OpenStreetMap data through a different, steadier service. It arrives one
+   category per request and Nominatim asks for at most one request per second, so five
+   categories are five paced requests. Fewer tags than Overpass; `extratags=1` recovers
+   website, phone and stars.
+3. **`/api/places`** — the full mirror list again, from Vercel's network, which is a
+   different one from either the browser's or this machine's.
+
+The results header does not care which route won; it says "OpenStreetMap + Redwood
+Stays" either way.
 
 ## Where the photos come from (and what they cost)
 

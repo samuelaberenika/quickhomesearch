@@ -78,21 +78,24 @@ export async function searchArea(
   radiusM: number,
   types: string[] = ["accommodation"],
   onAttempt?: (attempt: number, host: string, total: number) => void,
+  options: { maxAttempts?: number; timeoutMs?: number } = {},
 ): Promise<Property[]> {
   const query = buildQuery(lat, lon, radiusM, types);
+  const endpoints = options.maxAttempts ? ENDPOINTS.slice(0, options.maxAttempts) : ENDPOINTS;
+  const timeoutMs = options.timeoutMs ?? 9000;
   let lastError = "no endpoint answered";
   let emptyReply: OsmElement[] | undefined;
 
-  for (const [index, endpoint] of ENDPOINTS.entries()) {
+  for (const [index, endpoint] of endpoints.entries()) {
     const host = new URL(endpoint).host;
-    onAttempt?.(index + 1, host, ENDPOINTS.length);
+    onAttempt?.(index + 1, host, endpoints.length);
     try {
       const res = await fetch(endpoint, {
         method: "POST",
         body: new URLSearchParams({ data: query }),
         // Short on purpose: when every mirror is at capacity the user should hear
         // back in seconds, not stare at a button for a minute.
-        signal: AbortSignal.timeout(9000),
+        signal: AbortSignal.timeout(timeoutMs),
       });
       if (!res.ok) {
         lastError = `${host} returned ${res.status}`;

@@ -161,6 +161,9 @@ export default function SearchApp({
             kinds,
             (attempt, host, total) =>
               setStage(`Searching places — ${host} (${attempt} of ${total})…`),
+            // Only two mirrors from here: the server route covers the full list, and
+            // the user should not wait half a minute before the fallback starts.
+            { maxAttempts: 2, timeoutMs: 7000 },
           );
         } catch (clientError) {
           // Overpass rate-limits and blocks whole networks; it is often down for the
