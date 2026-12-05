@@ -9,7 +9,7 @@ import {
   type Property,
 } from "../lib/overpass";
 import { distanceKm, formatMiles } from "../lib/distance";
-import { PROVIDERS, type LinkQuery } from "../lib/links";
+import { PROVIDERS, PROVIDERS_BY_RATING, type LinkQuery } from "../lib/links";
 import { matchProperty } from "../lib/match";
 import type { PricedProperty, PriceResult } from "../lib/prices";
 import type { Suggestion } from "../lib/suggest";
@@ -585,6 +585,41 @@ export default function SearchApp({
 
       <RedwoodSection />
 
+      <section className="reviews-section" aria-labelledby="reviews-heading">
+        <div className="results-head">
+          <h2 id="reviews-heading">Booking-site reviews</h2>
+          <span className="sub">best rated first · Trustpilot, read 5 Dec 2026</span>
+        </div>
+        <p className="sub" style={{ marginTop: -4 }}>
+          What travellers report about each platform, with its Trustpilot score and review count.
+          Tap a score to read the reviews themselves. A score is about the company you book with —
+          not about a particular property.
+        </p>
+
+        <ul className="reviews-grid">
+          {PROVIDERS_BY_RATING.map((p) => (
+            <li key={p.id} className="review-card">
+              <div className="review-head">
+                <strong>{p.label}</strong>
+                <a
+                  className="tp-badge"
+                  href={p.reviews.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title={`Trustpilot ${p.trustpilot}/5 from ${p.reviews.count.toLocaleString("en-GB")} reviews — read them`}
+                >
+                  {p.trustpilot.toFixed(1)}★ {reviewsLabel(p.reviews.count)}
+                </a>
+              </div>
+              <p>{p.note}</p>
+              <div className="meta">
+                <span className="tag">{prefillLabel(p.prefill)}</span>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </section>
+
       <footer className="footnote">
         <span>
           Property data © OpenStreetMap contributors (ODbL). Prices are indicative and come from
@@ -605,4 +640,10 @@ function reviewsLabel(n: number): string {
   if (n < 1000) return `${n}`;
   const k = n / 1000;
   return `${k >= 10 ? Math.round(k) : Math.round(k * 10) / 10}k`;
+}
+
+function prefillLabel(prefill: "dates" | "place" | "none"): string {
+  if (prefill === "dates") return "link opens with your dates";
+  if (prefill === "place") return "link opens this area · confirm dates";
+  return "link opens the search page";
 }

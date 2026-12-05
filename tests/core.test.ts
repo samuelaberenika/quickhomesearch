@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { distanceKm, formatMiles } from "../lib/distance.ts";
-import { PROVIDERS, fallbackSearch, providerById } from "../lib/links.ts";
+import { PROVIDERS, PROVIDERS_BY_RATING, fallbackSearch, providerById } from "../lib/links.ts";
 import { buildQuery, normalise } from "../lib/overpass.ts";
 import { matchProperty } from "../lib/match.ts";
 import { toSuggestions } from "../lib/suggest.ts";
@@ -68,6 +68,15 @@ test("city-page providers search by town, not the raw query", () => {
     assert.match(url, /plymouth/, `${id} lost the town`);
     assert.ok(!url.includes("pl1"), `${id} leaked the postcode into the slug: ${url}`);
   }
+});
+
+test("every provider carries a review note, and reviews sort best-first", () => {
+  for (const p of PROVIDERS) {
+    assert.ok(p.note.trim().length > 30, `${p.id} needs a written review note`);
+  }
+  const sorted = PROVIDERS_BY_RATING.map((p) => p.trustpilot);
+  assert.deepEqual(sorted, [...sorted].sort((a, b) => b - a), "reviews render best-rated first");
+  assert.equal(PROVIDERS_BY_RATING.length, PROVIDERS.length, "no provider is dropped from reviews");
 });
 
 test("fallback search never returns a broken URL", () => {

@@ -30,6 +30,12 @@ export type Provider = {
   trustpilot: number;
   /** Trustpilot's own profile: the number of reviews it is based on, and where to read them. */
   reviews: { count: number; url: string };
+  /**
+   * What travellers report about this platform, in one line — a summary of its
+   * Trustpilot reviews plus the guide and its reader comments at
+   * findingtheuniverse.com ("Best Alternatives to Airbnb in 2026"). Paraphrased.
+   */
+  note: string;
   prefill: Prefill;
   build: (q: LinkQuery) => string;
 };
@@ -66,6 +72,7 @@ export const PROVIDERS: Provider[] = [
     label: "Airbnb",
     trustpilot: 1.2,
     reviews: { count: 1689, url: "https://uk.trustpilot.com/review/www.airbnb.co.uk" },
+    note: "The biggest choice and the lowest rating of the lot. Reviewers report thin support when a stay goes wrong, and hosts describe sudden account bans; fees have crept up since the switch to a host-only fee.",
     prefill: "dates",
     build: (q) =>
       `https://www.airbnb.co.uk/s/${enc(q.place)}/homes` +
@@ -76,6 +83,7 @@ export const PROVIDERS: Provider[] = [
     label: "Vrbo",
     trustpilot: 4.2,
     reviews: { count: 140389, url: "https://uk.trustpilot.com/review/www.vrbo.com" },
+    note: "Whole homes only, and the longest-running of the group. Rated well clear of Airbnb; the recurring complaints are rising fees and slow refund support when a listing isn't as described.",
     prefill: "dates",
     build: (q) =>
       `https://www.vrbo.com/en-gb/search?destination=${enc(q.place)}` +
@@ -86,6 +94,7 @@ export const PROVIDERS: Provider[] = [
     label: "Booking.com",
     trustpilot: 1.5,
     reviews: { count: 132081, url: "https://uk.trustpilot.com/review/www.booking.com" },
+    note: "Still the best first stop for hotels, and it lists homes too — guests rate the filters and prices. Its score sits near the bottom because the reviews are mostly complaints; hosts report delayed payouts and commission disputes.",
     prefill: "place",
     build: (q) =>
       `https://www.booking.com/searchresults.html?ss=${enc(q.place)}` +
@@ -97,6 +106,7 @@ export const PROVIDERS: Provider[] = [
     label: "Expedia",
     trustpilot: 3.9,
     reviews: { count: 9711, url: "https://uk.trustpilot.com/review/www.expedia.co.uk" },
+    note: "Hotels plus Vrbo's rentals under one account. Middle of the pack on rating; worth a look when the same property shows up cheaper here than on the rental sites.",
     prefill: "place",
     build: (q) =>
       `https://www.expedia.co.uk/Hotel-Search?destination=${enc(q.place)}` +
@@ -107,6 +117,7 @@ export const PROVIDERS: Provider[] = [
     label: "HomeToGo",
     trustpilot: 4.7,
     reviews: { count: 1108, url: "https://uk.trustpilot.com/review/www.hometogo.co.uk" },
+    note: "A meta-search: it compares the same homes across many partner sites and sends you to the cheapest. Reviewers call it quick and clear — but you book on the partner site, so that site's terms and cancellation policy apply.",
     prefill: "dates",
     build: (q) =>
       `https://www.hometogo.co.uk/f/${townSlug(q)}/` +
@@ -117,6 +128,7 @@ export const PROVIDERS: Provider[] = [
     label: "Plum Guide",
     trustpilot: 4.5,
     reviews: { count: 4221, url: "https://uk.trustpilot.com/review/plumguide.com" },
+    note: "Vets every home against 150+ checks and accepts only the top few per cent, so quality is high and choice small. Guest ratings are strong; note it shows no guest reviews of individual homes.",
     prefill: "place",
     build: (q) => `https://www.plumguide.com/search?location=${enc(q.place)}`,
   },
@@ -125,6 +137,7 @@ export const PROVIDERS: Provider[] = [
     label: "Agoda Homes",
     trustpilot: 3.6,
     reviews: { count: 64209, url: "https://uk.trustpilot.com/review/www.agoda.com" },
+    note: "Hotels plus close to a million rentals, strongest in Europe and Asia. Reviewers find it easy to use with competitive rates, though the score trails the UK cottage specialists.",
     prefill: "place",
     build: (q) => `https://www.agoda.com/en-gb/city/${townSlug(q)}-gb.html`,
   },
@@ -133,6 +146,7 @@ export const PROVIDERS: Provider[] = [
     label: "Whimstay",
     trustpilot: 4.5,
     reviews: { count: 594, url: "https://uk.trustpilot.com/review/whimstay.com" },
+    note: "Whole, professionally managed homes, frequently cheaper than Airbnb or Vrbo for the same property — biggest savings close to the travel date. Inventory leans North American, so UK choice is thin.",
     prefill: "place",
     build: (q) =>
       `https://www.whimstay.com/vacation-rentals/${townTitle(q)}` +
@@ -143,6 +157,7 @@ export const PROVIDERS: Provider[] = [
     label: "Homestay.com",
     trustpilot: 2.1,
     reviews: { count: 5905, url: "https://uk.trustpilot.com/review/homestay.com" },
+    note: "Stay in a host's home, breakfast included — a genuinely different, smaller, more local product. The low score is mostly booking and refund complaints from the guest side; the stays themselves are well liked.",
     prefill: "place",
     build: (q) => `https://www.homestay.com/united-kingdom/${townSlug(q)}`,
   },
@@ -151,6 +166,7 @@ export const PROVIDERS: Provider[] = [
     label: "cottages.com",
     trustpilot: 4.6,
     reviews: { count: 108411, url: "https://uk.trustpilot.com/review/cottages.com" },
+    note: "UK self-catering at scale, and among the best-rated sites here. Run on the same Awaze platform as Hoseasons.",
     prefill: "place",
     build: (q) =>
       `https://www.cottages.com/search?location=${enc(q.place)}` +
@@ -161,6 +177,7 @@ export const PROVIDERS: Provider[] = [
     label: "Hoseasons",
     trustpilot: 4.5,
     reviews: { count: 65206, url: "https://uk.trustpilot.com/review/www.hoseasons.co.uk" },
+    note: "Awaze's other brand — lodges, holiday parks and boats as well as cottages, across the UK. Strong, consistent reviews.",
     prefill: "place",
     build: (q) =>
       `https://www.hoseasons.co.uk/search?searchTerm=${enc(q.place)}` +
@@ -171,6 +188,7 @@ export const PROVIDERS: Provider[] = [
     label: "Sykes Cottages",
     trustpilot: 4.3,
     reviews: { count: 192780, url: "https://uk.trustpilot.com/review/www.sykescottages.co.uk" },
+    note: "The biggest UK cottage collection, with hundreds of thousands of reviews behind a solid rating.",
     prefill: "none",
     build: (q) => `https://www.sykescottages.co.uk/search.html?q=${enc(q.place)}`,
   },
@@ -179,10 +197,16 @@ export const PROVIDERS: Provider[] = [
     label: "holidaycottages.co.uk",
     trustpilot: 4.6,
     reviews: { count: 136761, url: "https://uk.trustpilot.com/review/www.holidaycottages.co.uk" },
+    note: "UK self-catering specialist and another of the best-rated sites here.",
     prefill: "none",
     build: (q) => `https://www.holidaycottages.co.uk/cottages?searchTerm=${enc(q.place)}`,
   },
 ];
+
+/** Best-rated first — the order the reviews section renders in. */
+export const PROVIDERS_BY_RATING: Provider[] = [...PROVIDERS].sort(
+  (a, b) => b.trustpilot - a.trustpilot,
+);
 
 export function providerById(id: string): Provider | undefined {
   return PROVIDERS.find((p) => p.id === id);
