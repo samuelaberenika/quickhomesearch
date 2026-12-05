@@ -151,14 +151,33 @@ export default function SearchApp({
         // Their own listings do not depend on Overpass — start them now.
         void loadRedwood(found);
 
-        const properties = await searchArea(
-          found.lat,
-          found.lon,
-          radiusKm * 1000,
-          kinds,
-          (attempt, host, total) =>
-            setStage(`Searching places — ${host} (${attempt} of ${total})…`),
-        );
+        let properties: Property[];
+        try {
+          properties = await searchArea(
+            found.lat,
+            found.lon,
+            radiusKm * 1000,
+            kinds,
+            (attempt, host, total) =>
+              setStage(`Searching places — ${host} (${attempt} of ${total})…`),
+          );
+        } catch (clientError) {
+          // Overpass blocks whole networks; our server is on a different one.
+          setStage("Trying the server for OpenStreetMap…");
+          const res = await fetch("/api/places", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              lat: found.lat,
+              lon: found.lon,
+              radiusM: radiusKm * 1000,
+              types: kinds,
+            }),
+          });
+          const data = (await res.json()) as { properties?: Property[]; note?: string };
+          if (!data.properties?.length) throw clientError;
+          properties = data.properties;
+        }
 
         const ranked: Row[] = properties
           .map((p) => ({

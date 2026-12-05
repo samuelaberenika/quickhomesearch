@@ -34,11 +34,15 @@ type OsmElement = {
 };
 
 // overpass.osm.ch is excluded on purpose: it only holds Swiss data and answers 0 for the UK.
+// Overpass blocks whole networks it judges abusive, so a browser can fail every mirror
+// while our own server succeeds (and vice versa) — hence the server route at /api/places.
 const ENDPOINTS = [
   "https://overpass-api.de/api/interpreter",
   "https://lz4.overpass-api.de/api/interpreter",
-  "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
   "https://overpass-api.de/api/interpreter", // the main server is busy often; one retry
+  "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+  "https://overpass.private.coffee/api/interpreter",
+  "https://overpass.kumi.systems/api/interpreter",
 ];
 
 export function buildQuery(
