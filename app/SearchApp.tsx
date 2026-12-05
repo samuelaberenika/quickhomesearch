@@ -16,7 +16,10 @@ import { suggest, type Suggestion } from "../lib/suggest";
 import { enrichRows, type Enrichment } from "../lib/enrich";
 import { osmTile } from "../lib/tiles";
 import MapPanel, { type MapPin } from "./MapPanel";
-import RedwoodSection from "./RedwoodSection";
+import RedwoodCard from "./RedwoodCard";
+import PhotoGallery from "./PhotoGallery";
+import { stayPricing, nearbyListings, type RedwoodListing } from "../lib/redwood";
+import { CURRENCIES } from "../lib/money";
 import WhereInput from "./WhereInput";
 import { MapPinned } from "lucide-react";
 import {
@@ -26,6 +29,9 @@ import {
 } from "../components/ui/apple-spotlight";
 
 type Row = Property & { distanceKm: number; pricing?: PricedProperty; tile: string };
+
+/** A Redwood Stays apartment, placed by its real coordinates. */
+type RedwoodRow = { listing: RedwoodListing; distanceKm: number };
 
 const KIND_LABEL: Record<Kind, string> = {
   hotel: "Hotel",
@@ -84,6 +90,10 @@ export default function SearchApp({
   const [activeId, setActiveId] = useState<string | null>(null);
   const [spotlightOpen, setSpotlightOpen] = useState(false);
   const [autoSubmit, setAutoSubmit] = useState(0);
+  const [redwood, setRedwood] = useState<RedwoodRow[] | null>(null);
+  const [rates, setRates] = useState<Record<string, number>>({});
+  const [currency, setCurrency] = useState<string>("GBP");
+  const [gallery, setGallery] = useState<{ listing: RedwoodListing; index: number } | null>(null);
 
   const resultsRef = useRef<HTMLOListElement>(null);
 
@@ -102,6 +112,23 @@ export default function SearchApp({
     }
   }, []);
 
+  /** Redwood Stays' apartments, kept to this radius by their real coordinates. */
+  const loadRedwood = useCallback(
+    (found: Place) => {
+      fetch("/api/redwood")
+        .then(
+          (r) =>
+            r.json() as Promise<{ listings: RedwoodListing[]; rates: Record<string, number> }>,
+        )
+        .then((data) => {
+          setRates(data.rates ?? {});
+          setRedwood(nearbyListings(data.listings ?? [], found, radiusKm));
+        })
+        .catch(() => setRedwood([]));
+    },
+    [radiusKm],
+  );
+
   const runSearch = useCallback(
     async (event?: React.FormEvent) => {
       event?.preventDefault();
@@ -111,6 +138,7 @@ export default function SearchApp({
       setPriceNote(null);
       setPriceInfo(null);
       setActiveId(null);
+      setRedwood(null);
 
       try {
         setStage("Looking up the place…");
@@ -119,6 +147,10 @@ export default function SearchApp({
           ? { lat: chosen.lat, lon: chosen.lon, label: chosen.short, short: chosen.short }
           : await geocode(place);
         setCentre(found);
+
+        // Their own listings do not depend on Overpass — start them now.
+        void loadRedwood(found);
+
         const properties = await searchArea(
           found.lat,
           found.lon,
@@ -176,7 +208,7 @@ export default function SearchApp({
         setStage(null);
       }
     },
-    [place, picked, radiusKm, kinds, checkIn, checkOut, adults],
+    [place, picked, radiusKm, kinds, checkIn, checkOut, adults, loadRedwood],
   );
 
   // Cmd/Ctrl+K — or "/" when not already typing — opens the spotlight.
@@ -257,9 +289,47 @@ export default function SearchApp({
     return sorted;
   }, [rows, sort, onlyWithWebsite]);
 
+  const nights = Math.max(
+    1,
+    Math.round(
+      (new Date(`${checkOut}T00:00:00Z`).getTime() - new Date(`${checkIn}T00:00:00Z`).getTime()) /
+        864e5,
+    ),
+  );
+
+  /** OpenStreetMap places and Redwood apartments are one list, sorted together. */
+  const merged = useMemo(() => {
+    const osm = visible.map((row) => ({
+      kind: "osm" as const,
+      id: row.id,
+      name: row.name,
+      distanceKm: row.distanceKm,
+      row,
+    }));
+    const rw = (redwood ?? []).map((entry) => ({
+      kind: "redwood" as const,
+      id: `rw-${entry.listing.id}`,
+      name: entry.listing.name,
+      distanceKm: entry.distanceKm,
+      entry,
+    }));
+    const all = [...osm, ...rw];
+    if (sort === "name") all.sort((a, b) => a.name.localeCompare(b.name));
+    else all.sort((a, b) => a.distanceKm - b.distanceKm);
+    return all;
+  }, [visible, redwood, sort]);
+
   const pins: MapPin[] = useMemo(
-    () => visible.map((r) => ({ id: r.id, lat: r.lat, lon: r.lon, label: r.name })),
-    [visible],
+    () => [
+      ...visible.map((r) => ({ id: r.id, lat: r.lat, lon: r.lon, label: r.name })),
+      ...(redwood ?? []).map((e) => ({
+        id: `rw-${e.listing.id}`,
+        lat: e.listing.lat as number,
+        lon: e.listing.lng as number,
+        label: e.listing.name,
+      })),
+    ],
+    [visible, redwood],
   );
 
   const linkQuery: LinkQuery | null = place.trim()
@@ -414,16 +484,16 @@ export default function SearchApp({
         </p>
       )}
 
-      {rows && (
+      {(rows || redwood) && (
         <div className="layout">
           <section aria-live="polite">
             <div className="results-head">
               <h2>
-                {rows.length} place{rows.length === 1 ? "" : "s"} near{" "}
+                {merged.length} place{merged.length === 1 ? "" : "s"} near{" "}
                 {centre?.short ?? place}
               </h2>
               <span className="sub">
-                {radiusLabel(radiusKm)} radius · OpenStreetMap data
+                {radiusLabel(radiusKm)} radius · OpenStreetMap + Redwood Stays
               </span>
             </div>
 
@@ -496,6 +566,16 @@ export default function SearchApp({
                 </select>
               </label>
               <label>
+                Prices in{" "}
+                <select value={currency} onChange={(e) => setCurrency(e.target.value)}>
+                  {CURRENCIES.map((code) => (
+                    <option key={code} value={code}>
+                      {code}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
                 <input
                   type="checkbox"
                   checked={onlyWithWebsite}
@@ -505,14 +585,36 @@ export default function SearchApp({
               </label>
             </div>
 
-            {visible.length === 0 ? (
+            {merged.length === 0 ? (
               <div className="empty">
                 <strong>Nothing found</strong>
                 Widen the radius, re-enable a property type, or try the nearest town.
               </div>
             ) : (
               <ol className="cards" ref={resultsRef}>
-                {visible.map((row, index) => (
+                {merged.map((item, index) => {
+                  if (item.kind === "redwood") {
+                    return (
+                      <RedwoodCard
+                        key={item.id}
+                        listing={item.entry.listing}
+                        distanceKm={item.distanceKm}
+                        index={index}
+                        stay={
+                          item.entry.listing.price
+                            ? stayPricing(item.entry.listing.price, nights, adults)
+                            : undefined
+                        }
+                        currency={currency}
+                        rates={rates}
+                        active={item.id === activeId}
+                        onOpenGallery={(listing, i) => setGallery({ listing, index: i })}
+                        onHover={() => setActiveId(item.id)}
+                      />
+                    );
+                  }
+                  const row = item.row;
+                  return (
                   <li
                     key={row.id}
                     data-row={row.id}
@@ -652,7 +754,8 @@ export default function SearchApp({
                       </details>
                     </div>
                   </li>
-                ))}
+                  );
+                })}
               </ol>
             )}
           </section>
@@ -676,7 +779,17 @@ export default function SearchApp({
         shortcuts={spotlightShortcuts}
       />
 
-      <RedwoodSection />
+      {gallery && (
+        <PhotoGallery
+          photos={gallery.listing.photos}
+          title={gallery.listing.name}
+          index={gallery.index}
+          onIndex={(next) =>
+            setGallery((current) => (current ? { ...current, index: next } : current))
+          }
+          onClose={() => setGallery(null)}
+        />
+      )}
 
       <section className="reviews-section" aria-labelledby="reviews-heading">
         <div className="results-head">

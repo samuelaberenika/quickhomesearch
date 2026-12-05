@@ -7,12 +7,15 @@ import { matchProperty } from "../lib/match.ts";
 import { toSuggestions } from "../lib/suggest.ts";
 import { osmTile } from "../lib/tiles.ts";
 import {
-  collectPhotos,
-  downsizeWixImage,
-  encodeImageUrl,
-  parseRedwoodPage,
-  propertySlugs,
+  collectGuestyPhotos,
+  guestyImage,
+  listingIds,
+  nearbyListings,
+  parseGuestyPage,
+  stayPricing,
+  type RedwoodListing,
 } from "../lib/redwood.ts";
+import { formatMoney } from "../lib/money.ts";
 import { fileName, fileMatchesProperty } from "../lib/commons.ts";
 
 const hoe = { lat: 50.3648, lon: -4.1427 };
@@ -176,73 +179,153 @@ test("map tile maths lands on real tiles", () => {
   assert.notEqual(osmTile(50.3738, -4.1427, 16), hoe);
 });
 
-test("Redwood photos are de-duplicated by media id and the logo is dropped", () => {
-  const html = `
-    <img src="https://static.wixstatic.com/media/c64ba2_e494ef34c8f74428877ff4bfba082d9e~mv2.png/v1/crop/x_48,y_0,w_521,h_200/fill/w_162,h_62,al_c,q_90/logo.png">
-    <img src="https://static.wixstatic.com/media/c64ba2_abc~mv2.png/v1/fill/w_500,h_400,al_c/room.png">
-    <img src="https://static.wixstatic.com/media/c64ba2_abc~mv2.png/v1/fill/w_1200,h_900,al_c/room.png">
-    <img src="https://static.wixstatic.com/media/c64ba2_def~mv2.jpg/v1/fill/w_900,h_600,al_c/lounge.jpg">
-  `;
-  const photos = collectPhotos(html);
-  assert.equal(photos.length, 2, "one entry per image, logo excluded");
-  assert.ok(photos[0].includes("w_480"), `requested a card-sized image: ${photos[0]}`);
+/** A page whose flight payload carries one listing, in the shape the engine serves. */
+function guestyPage(listing: Record<string, unknown>, extra: Record<string, unknown> = {}) {
+  const body = JSON.stringify({
+    listing,
+    terms: { minNights: 2, maxNights: 365 },
+    reviews: { avg: 9.3, total: 12 },
+    ...extra,
+  }).replace(/&/g, "\\u0026");
+  return `<html><body><script>self.__next_f.push([1,${JSON.stringify(body)}])</script></body></html>`;
+}
+
+const GUESTY_ID = "6584497d02bf7200117270b8";
+
+const RAW_LISTING = {
+  _id: GUESTY_ID,
+  title: "Huge House, Contractors & Families",
+  accommodates: 11,
+  bedrooms: 4,
+  bathrooms: 2,
+  beds: 6,
+  address: {
+    full: "Cove Road, GU14 0HG Farnborough, United Kingdom",
+    street: "Cove Road",
+    city: "Farnborough",
+    zipcode: "GU14 0HG",
+    lat: 51.29302,
+    lng: -0.77171,
+  },
+  prices: {
+    currency: "GBP",
+    basePrice: 300,
+    weeklyPriceFactor: 0.9,
+    monthlyPriceFactor: 0.85,
+    cleaningFee: 119,
+    securityDepositFee: 300,
+    extraPersonFee: 15,
+    guestsIncludedInRegularFee: 4,
+    basePriceUSD: 407.18,
+  },
+  pictures: [{ original: "https://assets.guesty.com/image/upload/v1/production/acct/one.jpg" }],
+};
+
+test("an engine page parses into a listing with prices, reviews and coordinates", () => {
+  const listing = parseGuestyPage(guestyPage(RAW_LISTING), GUESTY_ID);
+  assert.ok(listing, "the page's own listing is found in the payload");
+  assert.equal(listing.name, "Huge House, Contractors & Families", "\\u0026 comes back as &");
+  assert.equal(listing.town, "Farnborough");
+  assert.equal(listing.street, "Cove Road");
+  assert.equal(listing.postcode, "GU14 0HG");
+  assert.equal(listing.lat, 51.29302);
+  assert.equal(listing.sleeps, 11);
+  assert.equal(listing.minNights, 2);
+  assert.equal(listing.price?.perNight, 300);
+  assert.equal(listing.price?.deposit, 300);
+  assert.deepEqual(listing.reviews, { avg: 9.3, total: 12 });
+  assert.equal(listing.photos.length, 1);
+  assert.match(listing.url, /guestybookings\.com\/en\/properties\//);
 });
 
-test("a Redwood listing page parses into facts", () => {
-  const html = `
-    <html><head>
-      <title>The Forbury</title>
-      <meta property="og:image" content="https://static.wixstatic.com/media/c64ba2_hero~mv2.png/v1/fill/w_1280,h_900,al_c/hero.png">
-    </head><body>
-      <p>The Forbury Reading EXPLORE PROPERTY CHECK AVAILABILITY</p>
-      <h2>About this property</h2>
-      <p>Welcome to Redwood Stays. This 2nd-floor apartment can accommodate a maximum of 4 adults.</p>
-      <h2>The Space</h2><p>Lounge, kitchen and two bedrooms.</p>
-      <a href="https://book.guesty.com/forbury?checkin=2026-12-25">BOOK NOW</a>
-    </body></html>`;
-  const listing = parseRedwoodPage(html, "the-forbury");
-  assert.equal(listing.name, "The Forbury");
-  assert.equal(listing.town, "Reading");
-  assert.equal(listing.sleeps, 4);
-  assert.match(listing.bookingUrl ?? "", /guesty/);
-  assert.match(listing.blurb ?? "", /maximum of 4 adults/);
-  assert.ok(!(listing.blurb ?? "").includes("The Space"), "blurb stops at the next section");
-  assert.equal(listing.url, "https://www.redwoodstays.com/properties/the-forbury");
+test("a page that is not this listing's own yields nothing for it", () => {
+  assert.equal(parseGuestyPage(guestyPage(RAW_LISTING), "0".repeat(24)), undefined);
 });
 
-test("sitemap slugs are read from the properties sitemap", () => {
+test("listing ids come from the engine sitemap, de-duplicated", () => {
   const xml = `<urlset>
-    <url><loc>https://www.redwoodstays.com/properties/the-forbury</loc></url>
-    <url><loc>https://www.redwoodstays.com/properties/camp-road</loc></url>
+    <url><loc>https://redwoodstays.guestybookings.com/en/properties/658447b102bf720011722602</loc></url>
+    <url><loc>https://redwoodstays.guestybookings.com/en/properties/6584492602bf720011726262</loc></url>
+    <url><loc>https://redwoodstays.guestybookings.com/en/properties/658447b102bf720011722602</loc></url>
   </urlset>`;
-  assert.deepEqual(propertySlugs(xml), ["the-forbury", "camp-road"]);
+  assert.deepEqual(listingIds(xml), [
+    "658447b102bf720011722602",
+    "6584492602bf720011726262",
+  ]);
 });
 
-test("Redwood images are down-sized to card width", () => {
-  const url =
-    "https://static.wixstatic.com/media/c64ba2_a9d~mv2.png/v1/fill/w_1280,h_900,al_c/Homely%20Twin%20Beds.png";
+test("Guestsy photos are requested at card size", () => {
+  const url = "https://assets.guesty.com/image/upload/v1773/production/acct/room.jpg";
   assert.equal(
-    downsizeWixImage(url),
-    "https://static.wixstatic.com/media/c64ba2_a9d~mv2.png/v1/fill/w_480,h_360,al_c/Homely%20Twin%20Beds.png",
+    guestyImage(url),
+    "https://assets.guesty.com/image/upload/c_fill,w_480,h_360,q_70/v1773/production/acct/room.jpg",
   );
-  // a crop segment describes the source window and must survive untouched
-  const cropped =
-    "https://static.wixstatic.com/media/c64ba2_x~mv2.png/v1/crop/x_48,y_0,w_521,h_200/fill/w_162,h_62,al_c,q_90/logo.png";
-  const out = downsizeWixImage(cropped);
-  assert.ok(out.includes("crop/x_48,y_0,w_521,h_200"), "crop window preserved");
-  assert.ok(out.includes("w_480,h_360"), "output size rewritten");
+  const photos = collectGuestyPhotos([{ original: url }, "not-a-url", { large: url }]);
+  assert.equal(photos.length, 2, "only real https image URLs survive");
+  assert.ok(photos[0].includes("c_fill,w_480,h_360"));
 });
 
-test("image URLs are made browser-safe", () => {
-  assert.equal(
-    encodeImageUrl(
-      "https://static.wixstatic.com/media/c64ba2_a9d~mv2.png/v1/fill/w_1280,h_900,al_c/2nd Bedroom Details.png",
-    ),
-    "https://static.wixstatic.com/media/c64ba2_a9d~mv2.png/v1/fill/w_1280,h_900,al_c/2nd%20Bedroom%20Details.png",
+test("stay pricing applies the long-stay discount and adds the cleaning fee", () => {
+  const price = {
+    currency: "GBP",
+    perNight: 300,
+    weeklyFactor: 0.9,
+    monthlyFactor: 0.85,
+    cleaning: 119,
+    deposit: 300,
+    extraPerson: 15,
+    guestsIncluded: 4,
+  };
+
+  const short = stayPricing(price, 3, 2);
+  assert.equal(short.nightly, 300, "under a week the nightly rate stands");
+  assert.equal(short.total, 300 * 3 + 119);
+  assert.equal(short.deposit, 300, "the deposit is shown, not folded into the total");
+  assert.equal(short.extraGuests, 0);
+  assert.equal(short.discounted, false);
+
+  const week = stayPricing(price, 7, 2);
+  assert.equal(week.nightly, 270, "seven nights take the weekly discount");
+  assert.equal(week.discounted, true);
+  assert.equal(week.perWeek, Math.round(300 * 7 * 0.9));
+
+  const crowd = stayPricing(price, 3, 6);
+  assert.equal(crowd.extraGuests, 2 * 15 * 3, "two guests over the included four");
+});
+
+test("money converts, and falls back to sterling rather than invent one", () => {
+  assert.equal(formatMoney(100, "GBP", {}), "£100");
+  assert.equal(formatMoney(100, "USD", { USD: 1.25 }), "US$125");
+  assert.equal(formatMoney(100, "USD", {}), "£100", "no rate, no invented number");
+});
+
+test("only the apartments inside the searched area become results", () => {
+  const at = (id: string, lat?: number, lng?: number): RedwoodListing => ({
+    id,
+    name: id,
+    url: `https://redwoodstays.guestybookings.com/en/properties/${id}`,
+    photos: [],
+    lat,
+    lng,
+  });
+
+  const farnborough = { lat: 51.2936, lon: -0.7715 };
+  const list = [
+    at("near", 51.29302, -0.77171),
+    at("further", 51.2747, -0.7493),
+    at("plymouth", 50.3755, -4.1427), // the other end of the country
+    at("nocoords"), // not placed — never a result
+  ];
+
+  const fiveK = nearbyListings(list, farnborough, 5);
+  assert.deepEqual(
+    fiveK.map((r) => r.listing.id),
+    ["near", "further"],
+    "only the local ones, nearest first",
   );
-  // already-encoded URLs are left alone
-  const encoded = "https://upload.wikimedia.org/wikipedia/commons/thumb/4/49/Duke_3a.jpg/960px-Duke_3a.jpg";
-  assert.equal(encodeImageUrl(encoded), encoded);
+  assert.ok(fiveK[0].distanceKm < 0.2, "the closest is essentially the centre");
+  assert.equal(nearbyListings(list, farnborough, 10).length, 2, "Plymouth never joins a 10 km search");
+  assert.equal(nearbyListings(list, farnborough, 300).length, 3, "a huge radius does reach it");
 });
 
 test("Commons file names are normalised", () => {

@@ -33,6 +33,9 @@ Built for one person to use from a phone. Open source, MIT licensed.
 - **A reviews section**: every platform's Trustpilot score, review count and a
   one-line summary of what travellers report about it, best rated first, each linked
   to the actual reviews.
+- **Spotlight search**: press **⌘K / Ctrl+K** (or `/`) for an Apple-style command
+  palette — type a place and it searches as you type, or take one of the city
+  shortcuts. Picking a result fills the Where field and runs the search.
 - **Prices, optionally**: if you add a price-provider key, each place gets its live
   offers from several booking sources, cheapest total first.
 
@@ -58,6 +61,28 @@ Copy `.env.example` to `.env.local` (never commit it):
 | `APP_PASSCODE` | yes, when deployed | Passcode required before the app loads. Unset means **open to anyone with the URL** — the UI warns you when it is unset. |
 | `AUTH_SECRET` | no | Signing secret for the session cookie. Falls back to `APP_PASSCODE`. |
 | `SEARCHAPI_KEY` | no | Turns on prices. Without it the app says so and only the site links work. |
+
+## Components and styling
+
+The site's own look is hand-written CSS in `app/globals.css` — no framework. Tailwind
+is installed only so shadcn-registry components can live in `components/ui`
+(`cn()` in `lib/utils.ts`, `@/*` aliased to the project root in `tsconfig.json`).
+
+`app/tailwind.css` imports **theme and utilities only — never Preflight.** Preflight is
+a global reset; loading it would quietly rewrite the hand-written design. The trade-off
+is that a registry component assuming Preflight shows browser default chrome, so such
+components carry explicit resets (`border-0 bg-transparent p-0`) on their buttons and
+inputs instead. If a component ever genuinely needs a reset, scope it to that component.
+
+One cascade note: Tailwind utilities land in the `utilities` layer while `globals.css`
+is unlayered, and **unlayered rules beat layered ones regardless of specificity** — so
+app CSS wins ties against a utility class. Give a component an explicit style (or its
+own utility set) where that matters.
+
+`components/ui/apple-spotlight.tsx` is the supplied Apple Spotlight component, kept as
+designed (SVG blob filter, spring opening, hover-revealed shortcuts, animated
+placeholder), made data-driven: results come from a `search()` prop, and an item either
+runs `onSelect()` or opens `link`.
 
 ## Prices
 

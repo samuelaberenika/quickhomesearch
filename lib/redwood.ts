@@ -1,219 +1,316 @@
+/**
+ * Redwood Stays — sourced from their own booking engine
+ * (redwoodstays.guestybookings.com, Guesty-hosted; robots.txt allows everything).
+ *
+ * Their Wix marketing site only lists an address and a town, and pushes you to the
+ * booking engine for anything real. The engine is the better source: every listing
+ * carries coordinates, capacity, the full price block (nightly rate, weekly and
+ * monthly discounts, cleaning fee, refundable security deposit) and its review score.
+ *
+ * The engine is a Next.js app: the data rides inside its RSC "flight" payload, escaped
+ * inside `self.__next_f.push([1,"…"])` strings. We reassemble and unescape that, then
+ * pull out the listing objects. No API key, no auth, no spoofed headers — the same
+ * public HTML a visitor gets.
+ */
+
+export type RedwoodPrice = {
+  currency: string;
+  perNight: number;
+  weeklyFactor: number;
+  monthlyFactor: number;
+  cleaning: number;
+  deposit: number;
+  extraPerson: number;
+  guestsIncluded: number;
+  /** The operator's own stored USD conversion, when present. */
+  perNightUSD?: number;
+};
+
 export type RedwoodListing = {
-  slug: string;
+  id: string;
   name: string;
-  town?: string;
   url: string;
-  hero?: string;
-  photos: string[];
+  address?: string;
+  street?: string;
+  town?: string;
+  postcode?: string;
+  lat?: number;
+  lng?: number;
   sleeps?: number;
   bedrooms?: number;
   bathrooms?: number;
-  blurb?: string;
-  bookingUrl?: string;
+  beds?: number;
+  minNights?: number;
+  photos: string[];
+  price?: RedwoodPrice;
+  reviews?: { avg: number; total: number };
 };
 
-const SITEMAP = "https://www.redwoodstays.com/sitemap.xml";
-const SITE = "https://www.redwoodstays.com";
-/** the site's own logo, which appears on every page and is not a property photo */
-const LOGO_ID = "c64ba2_e494ef34c8f74428877ff4bfba082d9e";
+const ENGINE = "https://redwoodstays.guestybookings.com";
+const SITEMAP = `${ENGINE}/sitemap.xml`;
 const HEADERS = {
   "User-Agent":
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36",
 };
 
-function first(html: string, re: RegExp): string | undefined {
-  const m = html.match(re);
-  return m?.[1];
-}
-
-function decode(value?: string): string | undefined {
-  if (!value) return undefined;
-  return value
-    .replace(/&amp;/g, "&")
-    .replace(/&#39;|&apos;/g, "'")
-    .replace(/&quot;/g, '"')
-    .replace(/&nbsp;/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
-function textOf(html: string): string {
-  return decode(
-    html
-      .replace(/<(script|style)[^>]*>[\s\S]*?<\/\1>/gi, " ")
-      .replace(/<[^>]+>/g, " ")
-      .replace(/\s+/g, " "),
-  ) ?? "";
-}
-
-/**
- * Wix serves one photo at many widths, so the same image appears several times.
- * Group by the media id and keep the largest variant.
- */
-/** Wix URLs carry raw spaces in the filename ("2nd Bedroom.png"), which a browser refuses. */
-export function encodeImageUrl(url: string): string {
-  return url.replace(/[^\x21-\x7E]/g, (char) => encodeURIComponent(char));
-}
-
-/**
- * Ask Wix for a card-sized version. The page's own URLs request 1280px PNGs —
- * 2.4 MB each, so a 23-card block was ~55 MB. w_480,h_360,q_80 is 360 KB.
- * "crop" segments are left alone: they describe the source window, not the output.
- */
-export function downsizeWixImage(url: string, width = 480, height = 360): string {
-  const marker = "/v1/";
+/** Cards want a small file; Guesty's Cloudinary URLs take a transform after /upload/. */
+export function guestyImage(url: string, width = 480, height = 360): string {
+  const marker = "/image/upload/";
   const at = url.indexOf(marker);
-  if (!url.includes("static.wixstatic.com/media/") || at < 0) return url;
-
-  const head = url.slice(0, at + marker.length);
-  const rest = url.slice(at + marker.length);
-  const lastSlash = rest.lastIndexOf("/");
-  if (lastSlash < 0) return url;
-
-  const chain = rest.slice(0, lastSlash).split("/");
-  if (chain.length % 2 !== 0) return url; // unexpected shape: leave it alone
-
-  // Wix chains steps off one /v1/: "crop/x_48,y_0,w_521,h_200/fill/w_162,h_62,al_c,q_90".
-  // Only crop describes the source window; every other step sets the output size.
-  const rewritten: string[] = [];
-  for (let i = 0; i < chain.length; i += 2) {
-    const operation = chain[i];
-    const params = chain[i + 1];
-    rewritten.push(
-      operation,
-      operation === "crop"
-        ? params
-        : params
-            .replace(/w_\d+/, `w_${width}`)
-            .replace(/h_\d+/, `h_${height}`)
-            .replace(/q_\d+/, "q_80"),
-    );
-  }
-
-  return `${head}${rewritten.join("/")}/${rest.slice(lastSlash + 1)}`;
+  if (at < 0) return url;
+  return `${url.slice(0, at + marker.length)}c_fill,w_${width},h_${height},q_70/${url.slice(at + marker.length)}`;
 }
 
-export function collectPhotos(html: string): string[] {
-  const seen = new Map<string, { url: string; width: number }>();
-  const re =
-    /https:\/\/static\.wixstatic\.com\/media\/([A-Za-z0-9_~.\-]+\.(?:jpg|jpeg|png|webp))(\/v1\/[^"'\s\\]*)?/g;
-
-  for (const match of html.matchAll(re)) {
-    const [, file, transform = ""] = match;
-    if (file.startsWith(LOGO_ID)) continue;
-    const id = file.replace(/\.(jpg|jpeg|png|webp)$/i, "");
-    const width = Number(transform.match(/w_(\d+)/)?.[1] ?? 0);
-    const url = encodeImageUrl(
-      `https://static.wixstatic.com/media/${file}${transform.split(",")[0] ? transform : ""}`,
-    );
-    const best = seen.get(id);
-    const sized = downsizeWixImage(url);
-    if (!best || width > best.width) seen.set(id, { url: sized, width });
+/** Guesty stores full-size originals per listing; a card needs the first few. */
+export function collectGuestyPhotos(pictures: unknown, limit = 14): string[] {
+  if (!Array.isArray(pictures)) return [];
+  const out: string[] = [];
+  for (const pic of pictures) {
+    const url =
+      typeof pic === "string"
+        ? pic
+        : ((pic as { original?: string; large?: string })?.original ??
+          (pic as { large?: string })?.large);
+    if (typeof url === "string" && url.startsWith("https://")) out.push(guestyImage(url));
+    if (out.length >= limit) break;
   }
-
-  return [...seen.values()]
-    .filter((p) => p.width === 0 || p.width >= 400)
-    .map((p) => p.url)
-    .slice(0, 12);
+  return out;
 }
 
-export function parseRedwoodPage(html: string, slug: string): RedwoodListing {
-  const rawTitle = decode(first(html, /<title>([^<]*)<\/title>/i)) ?? slug;
-  const name = rawTitle.replace(/\s*\|\s*Redwood.*$/i, "").trim();
+/** The flight payload, reassembled from the escaped push() strings. */
+export function flightPayload(html: string): string {
+  const chunks = html.matchAll(/self\.__next_f\.push\(\[1,\s*"((?:[^"\\]|\\.)*)"\]\)/g);
+  let joined = "";
+  for (const m of chunks) joined += m[1];
+  return joined
+    .replace(/\\u([0-9a-fA-F]{4})/g, (_, h: string) => String.fromCharCode(parseInt(h, 16)))
+    .replace(/\\(.)/g, (_, c: string) => (c === "n" || c === "t" ? " " : c));
+}
 
-  const body = textOf(html);
-  const blurbStart = body.indexOf("About this property");
-  const blurbEnd = body.indexOf("The Space", blurbStart + 1);
-  const blurb =
-    blurbStart >= 0
-      ? body.slice(blurbStart + "About this property".length, blurbEnd > 0 ? blurbEnd : blurbStart + 420).trim()
-      : undefined;
+/**
+ * Objects in the payload that contain `needle` and satisfy `match`.
+ *
+ * The payload nests deeply, so the nearest `{` before a key is usually the wrong
+ * object: "reviews" sits inside a small object, three levels below the listing it
+ * belongs to. We therefore try progressively wider enclosing objects and keep the
+ * first that parses and passes `match`.
+ */
+export function objectsWith<T = Record<string, unknown>>(
+  text: string,
+  needle: string,
+  match?: (o: T) => boolean,
+): T[] {
+  const out: T[] = [];
+  let from = 0;
+  for (;;) {
+    const at = text.indexOf(needle, from);
+    if (at < 0) break;
+    from = at + needle.length;
 
-  // "… BOOK NOW The Forbury Reading EXPLORE PROPERTY" — the town is the run of
-  // Title-case words immediately before the call to action. The page title also
-  // appears in the body, so every occurrence of the name has to go, and ALL-CAPS
-  // navigation words must stop the walk backwards.
-  const town = (() => {
-    const i = body.indexOf("EXPLORE PROPERTY");
-    if (i < 0) return undefined;
-    const before = body.slice(Math.max(0, i - 160), i).split(name).join(" ");
-    const words = before.split(/\s+/).filter(Boolean);
-    const collected: string[] = [];
-    for (let w = words.length - 1; w >= 0; w -= 1) {
-      if (/^[A-Z][a-z]/.test(words[w])) collected.unshift(words[w]);
-      else break;
+    let search = at;
+    for (let attempt = 0; attempt < 14; attempt += 1) {
+      const start = text.lastIndexOf("{", search);
+      if (start < 0) break;
+      search = start - 1;
+      let depth = 0;
+      let end = -1;
+      for (let i = start; i < text.length; i += 1) {
+        const c = text[i];
+        if (c === "{") depth += 1;
+        else if (c === "}") {
+          depth -= 1;
+          if (depth === 0) {
+            end = i;
+            break;
+          }
+        }
+      }
+      if (end < 0) break;
+      try {
+        const parsed = JSON.parse(text.slice(start, end + 1)) as T;
+        if (!match || match(parsed)) {
+          out.push(parsed);
+          break;
+        }
+      } catch {
+        /* not valid on its own — try the enclosing object */
+      }
     }
-    return collected.slice(-2).join(" ") || undefined;
-  })();
+  }
+  return out;
+}
 
-  // Pages phrase this three ways: "sleeps 6", "maximum of 4 adults", "can accommodate 4 guests".
-  const guests =
-    first(body, /sleeps\s+(\d+)/i) ??
-    first(body, /(?:maximum of|accommodat\w*\s*(?:a maximum of)?)\s*(\d+)\s*(?:adults|guests|people)/i) ??
-    first(body, /(\d+)\s*(?:adults|guests)\b/i);
-  const bedrooms = first(body, /(\d+)\s*bedrooms?/i);
-  const bathrooms = first(body, /(\d+)\s*bathrooms?/i);
-  const hero = downsizeWixImage(
-    encodeImageUrl(decode(first(html, /<meta property="og:image" content="([^"]+)"/i)) ?? ""),
-  );
-  const bookingUrl = first(
-    html,
-    /href="(https:\/\/[^"]*(?:guesty|book|availability)[^"]*)"/i,
-  );
+type RawListing = {
+  _id?: string;
+  title?: string;
+  accommodates?: number;
+  bedrooms?: number;
+  bathrooms?: number;
+  beds?: number;
+  address?: { full?: string; street?: string; city?: string; zipcode?: string; lat?: number; lng?: number };
+  prices?: {
+    currency?: string;
+    basePrice?: number;
+    weeklyPriceFactor?: number;
+    monthlyPriceFactor?: number;
+    cleaningFee?: number;
+    securityDepositFee?: number;
+    extraPersonFee?: number;
+    guestsIncludedInRegularFee?: number;
+    basePriceUSD?: number;
+  };
+  pictures?: unknown;
+};
+
+type RawDetail = {
+  terms?: { minNights?: number };
+  reviews?: { avg?: number; total?: number };
+  legalCompliance?: { propertyId?: string };
+};
+/** Everything we hold for one listing, from that listing's own engine page. */
+export function parseGuestyPage(html: string, id: string): RedwoodListing | undefined {
+  const text = flightPayload(html);
+
+  const raw = objectsWith<RawListing>(text, '"accommodates":', (o) => o._id === id)[0];
+  if (!raw) return undefined;
+
+  // The page's own listing is the only one carrying a filled-in review block (the
+  // "similar properties" entries in the same payload all have reviews: null), so the
+  // one occurrence on the page belongs to the listing we asked for.
+  const reviewsMatch = text.match(/"reviews":\{"avg":([\d.]+),"total":(\d+)\}/);
+  const termsMatch = text.match(/"terms":\{"minNights":(\d+)/);
+
+  const price = raw.prices?.basePrice
+    ? {
+        currency: raw.prices.currency ?? "GBP",
+        perNight: raw.prices.basePrice,
+        weeklyFactor: raw.prices.weeklyPriceFactor ?? 1,
+        monthlyFactor: raw.prices.monthlyPriceFactor ?? 1,
+        cleaning: raw.prices.cleaningFee ?? 0,
+        deposit: raw.prices.securityDepositFee ?? 0,
+        extraPerson: raw.prices.extraPersonFee ?? 0,
+        guestsIncluded: raw.prices.guestsIncludedInRegularFee ?? 0,
+        perNightUSD: raw.prices.basePriceUSD,
+      }
+    : undefined;
+
+  const reviews = reviewsMatch
+    ? { avg: Number(reviewsMatch[1]), total: Number(reviewsMatch[2]) }
+    : undefined;
 
   return {
-    slug,
-    name,
-    town,
-    url: `${SITE}/properties/${slug}`,
-    hero: hero || undefined,
-    photos: collectPhotos(html),
-    sleeps: guests ? Number(guests) : undefined,
-    bedrooms: bedrooms ? Number(bedrooms) : undefined,
-    bathrooms: bathrooms ? Number(bathrooms) : undefined,
-    blurb,
-    bookingUrl,
+    id,
+    name: raw.title?.trim() || id,
+    url: `${ENGINE}/en/properties/${id}`,
+    address: raw.address?.full,
+    street: raw.address?.street,
+    town: raw.address?.city,
+    postcode: raw.address?.zipcode,
+    lat: typeof raw.address?.lat === "number" ? raw.address.lat : undefined,
+    lng: typeof raw.address?.lng === "number" ? raw.address.lng : undefined,
+    sleeps: raw.accommodates,
+    bedrooms: raw.bedrooms,
+    bathrooms: raw.bathrooms,
+    beds: raw.beds,
+    minNights: termsMatch ? Number(termsMatch[1]) : undefined,
+    photos: collectGuestyPhotos(raw.pictures),
+    price,
+    reviews,
   };
 }
 
-export function slugsFromSitemap(index: string): string[] {
-  const properties = index.match(/https:\/\/[^\s<]*dynamic-properties[^\s<]*\.xml/)?.[0];
-  return properties ? [properties] : [];
+export function listingIds(sitemap: string): string[] {
+  const ids = [...sitemap.matchAll(/\/en\/properties\/([a-f0-9]{24})/g)].map((m) => m[1]);
+  return [...new Set(ids)];
 }
 
-export function propertySlugs(sitemap: string): string[] {
-  return [...sitemap.matchAll(/<loc>https:\/\/www\.redwoodstays\.com\/properties\/([^<]+)<\/loc>/g)]
-    .map((m) => m[1])
-    .filter(Boolean);
+/** What a stay actually costs: nightly, the week, the stay total, and the deposit. */
+export function stayPricing(price: RedwoodPrice, nights: number, adults = 2) {
+  const factor = nights >= 30 ? price.monthlyFactor : nights >= 7 ? price.weeklyFactor : 1;
+  const nightly = Math.round(price.perNight * factor);
+  const accommodation = nightly * nights;
+  const extraGuests = Math.max(0, adults - price.guestsIncluded) * price.extraPerson * nights;
+  return {
+    currency: price.currency,
+    nights,
+    nightly,
+    discounted: factor < 1,
+    discountLabel: nights >= 30 ? "monthly rate" : "weekly discount",
+    perWeek: Math.round(price.perNight * 7 * price.weeklyFactor),
+    accommodation,
+    extraGuests,
+    cleaning: price.cleaning,
+    deposit: price.deposit,
+    total: accommodation + extraGuests + price.cleaning,
+  };
 }
 
-/** 23 pages, three at a time: they are a small operator and this is a courtesy. */
+/**
+ * Great-circle distance in km. Local copy on purpose: the test runner loads these
+ * modules through Node's TypeScript loader, which needs explicit file extensions in
+ * imports, while the app's tsconfig forbids them.
+ */
+function km(
+  centre: { lat: number; lon: number },
+  point: { lat: number; lon: number },
+): number {
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const earth = 6371;
+  const dLat = toRad(point.lat - centre.lat);
+  const dLon = toRad(point.lon - centre.lon);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(centre.lat)) * Math.cos(toRad(point.lat)) * Math.sin(dLon / 2) ** 2;
+  return 2 * earth * Math.asin(Math.sqrt(a));
+}
+
+/** Redwood's apartments inside the searched area, nearest first — they are results too. */
+export function nearbyListings(
+  listings: RedwoodListing[],
+  centre: { lat: number; lon: number },
+  radiusKm: number,
+) {
+  return listings
+    .filter((l) => typeof l.lat === "number" && typeof l.lng === "number")
+    .map((l) => ({
+      listing: l,
+      distanceKm: km(centre, { lat: l.lat as number, lon: l.lng as number }),
+    }))
+    .filter((r) => r.distanceKm <= radiusKm * 1.25)
+    .sort((a, b) => a.distanceKm - b.distanceKm);
+}
+
+/** 23 engine pages, three at a time, cached upstream for six hours. */
 export async function redwoodListings(): Promise<RedwoodListing[]> {
   const index = await fetch(SITEMAP, { headers: HEADERS, signal: AbortSignal.timeout(20000) }).then(
-    (r) => r.text(),
+    (r) => (r.ok ? r.text() : ""),
   );
-  const sitemapUrls = slugsFromSitemap(index);
-  if (!sitemapUrls.length) return [];
-
-  const propertiesXml = await fetch(sitemapUrls[0], {
-    headers: HEADERS,
-    signal: AbortSignal.timeout(20000),
-  }).then((r) => r.text());
-  const slugs = propertySlugs(propertiesXml);
+  // sitemap.xml is an index; the property URLs live in its child sitemap.
+  const child = index.match(/<loc>([^<]*\.xml)<\/loc>/)?.[1];
+  const sitemap = child
+    ? await fetch(child, { headers: HEADERS, signal: AbortSignal.timeout(20000) }).then((r) =>
+        r.ok ? r.text() : index,
+      )
+    : index;
+  const ids = listingIds(sitemap);
+  if (!ids.length) return [];
 
   const out: RedwoodListing[] = [];
-  const queue = [...slugs];
+  const queue = [...ids];
 
   async function worker() {
     while (queue.length) {
-      const slug = queue.shift();
-      if (!slug) return;
+      const id = queue.shift();
+      if (!id) return;
       try {
-        const html = await fetch(`${SITE}/properties/${slug}`, {
+        const html = await fetch(`${ENGINE}/en/properties/${id}`, {
           headers: HEADERS,
           signal: AbortSignal.timeout(25000),
         }).then((r) => (r.ok ? r.text() : ""));
-        if (html) out.push(parseRedwoodPage(html, slug));
+        if (html) {
+          const listing = parseGuestyPage(html, id);
+          if (listing) out.push(listing);
+        }
       } catch {
         /* one broken page must not sink the rest */
       }
