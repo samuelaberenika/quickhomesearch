@@ -21,8 +21,11 @@ Built for one person to use from a phone. Open source, MIT licensed.
   (brand, operator, address, phone, wifi and its fee, air conditioning, wheelchair
   access, rooms, stars, email, last survey date), plus the Wikidata description and
   links to both records.
-- **Redwood Stays' own 23 serviced apartments**, pulled from their site with photos,
-  town, capacity and their direct booking link, credited and linked back.
+- **Redwood Stays' apartments, as results** — their booking engine lists ~45 serviced
+  apartments with real coordinates, so the ones inside your search radius appear in the
+  results list and on the map. Each carries its own photos (open in place), its guest
+  review score, and what a stay actually costs — nightly, the week, the whole stay and
+  the refundable deposit — in the currency you pick.
 - **Shows them on a map** (Leaflet + OpenStreetMap tiles) beside the list, numbered
   to match.
 - **One tap to each of 13 booking sites** with the area — and the dates where the
@@ -184,7 +187,7 @@ Free photos of a specific building are the scarce thing, not the facts:
 | Wikidata `P18` | 4 of 31 | Real photos, CC BY-SA or CC0. Only 7 places carry a Wikidata link at all. |
 | Wikimedia Commons by proximity | +4 more | Accepted **only** when the file name contains the property's whole name. Proximity alone returned the street, once literally a bus ("Plymouth Citybus 433" for Plymouth Central). |
 | Map tile | the rest | One OSM tile of the exact spot. Free, always available, obviously a map rather than pretending to be a photo. |
-| Redwood Stays | 23 of 23 own listings | Their photos, from their CDN, credited and linked back. Ask them before reusing. |
+| Redwood Stays | 45 of 45 own listings | Their photos, from their CDN, credited and linked back. Ask them before reusing. |
 
 Credits are licence obligations, so every Wikimedia photo renders its licence and
 photographer, linked to the file page.
@@ -195,19 +198,34 @@ leaves `crop` steps alone, since those describe the source window, not the outpu
 
 ## Redwood Stays
 
-Pulled from their own site, which `robots.txt` allows. 23 properties via their
-sitemap → per-page parse of name, town, capacity, blurb, photos and booking link
-(server-side, cached six hours, three pages at a time). Honest limits:
+Sourced from their **booking engine** (`redwoodstays.guestybookings.com`, Guesty-hosted,
+`robots.txt` allows everything) rather than the Wix marketing site — the engine is where
+the real data is. Their engine sitemap lists the apartments; each page is parsed
+server-side (cached six hours, three at a time) for:
 
-- Their pages embed **no real coordinates** — Wix puts the UK centroid (55.378,
-  −3.435) in the map component, so these listings show a town, not a pin. They are a
-  Hampshire/Berkshire operator (Farnborough, Aldershot, Basingstoke, Camberley, Alton,
-  Reading), so they do not overlap a Plymouth search.
-- Capacity parses on 17 of 23 (the pages phrase it as "sleeps 6", "maximum of 4
-  adults" or "can accommodate 4 guests"); bedrooms and bathrooms are rarely stated as
-  numbers, so they show only when present.
-- Photos remain their property. They are shown with a credit and a link back; ask for
-  permission before reusing them anywhere else.
+- **Coordinates, street, town and postcode**, so a Redwood apartment is a result like
+  any other: filtered to your radius, sorted by distance, pinned on the map.
+- **Prices**: nightly rate, the weekly and monthly discount factors, the cleaning fee,
+  the extra-person fee and the **refundable security deposit** (usually £200–£300).
+  The card shows the nightly rate, the week, the total for your dates and the deposit
+  separately — the deposit is never folded into the total.
+- **The review score** each listing carries, out of 10, with its review count.
+- **Photos** from their CDN, down-sized to card width, viewable in place.
+
+Honest limits:
+
+- The engine serves 45 apartments across **Farnborough, Aldershot, Camberley,
+  Basingstoke and Alton**. They are a Hampshire/Berkshire operator, so a Plymouth search
+  correctly returns none of them — that is the point of folding them into the results.
+- Prices are the operator's own published rates, not a quote: a live availability check
+  can differ. The engine is fetched, never written to.
+- Their photos remain their property, shown credited and linked back. Ask them before
+  reusing them anywhere else.
+- Review scores are the aggregate the engine publishes; individual review text is not in
+  the page payload, so the app shows the score and count rather than inventing quotes.
+
+The engine API (`app.guesty.com/api/pm-websites-backend/...`) would be cleaner, but it
+demands a spoofed `Origin` header, so the app reads the public pages instead.
 
 ## Attribution and limits
 
